@@ -1,0 +1,5 @@
+art-src/
+__pycache__/
+node_modules/
+deploy.py
+.DS_Store

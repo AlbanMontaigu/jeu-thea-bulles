@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="thea-build" content="20261206-0024-126140">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#bfe3ff">
+  <meta name="apple-mobile-web-app-title" content="Bulles de chats">
+  <meta name="format-detection" content="telephone=no">
+  <title>Bulles de chats</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="menu">
+  <!-- Barre (en haut en portrait, à gauche en paysage) : boutons du kit + coups de pouce, jamais sur le jeu -->
+  <aside class="side">
+    <div class="kit"></div>
+    <div class="boost">
+      <button id="b-fill" class="round" aria-label="Remplir un lit">🪄</button>
+      <button id="b-broom" class="round" aria-label="Vider les coussins">🧹</button>
+      <button id="b-mix" class="round" aria-label="Mélanger les bulles">🔀</button>
+    </div>
+  </aside>
+
+  <main class="play">
+    <div id="beds" class="beds"></div>
+    <div id="cushions" class="cushions"></div>
+    <div id="field" class="field"></div>
+    <!-- Accueil : les 3 niveaux en images ; 🐣 = mode facile (parents, 2 tapes) -->
+    <section id="menu" class="screen">
+      <div class="levels"></div>
+      <button id="easy" class="round easy" aria-label="Mode facile">🐣</button>
+    </section>
+    <!-- Fin : rejouer (nouveau tirage) ou changer de niveau -->
+    <section id="end" class="screen hidden">
+      <button id="again" aria-label="Rejouer"></button>
+      <div class="levels small"></div>
+    </section>
+  </main>
+  <div id="fly"></div>
+
+  <script src="vendor/gsap.min.js"></script>
+  <script src="vendor/Draggable.min.js"></script>
+  <script src="vendor/InertiaPlugin.min.js"></script>
+  <script src="vendor/MotionPathPlugin.min.js"></script>
+  <script src="vendor/Flip.min.js"></script>
+  <script src="vendor/howler.core.min.js"></script>
+  <script src="vendor/confetti.browser.js"></script>
+  <script src="thea-kit.js"></script>
+  <script src="content.js"></script>
+  <script src="art.js"></script>
+  <script src="logic.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
