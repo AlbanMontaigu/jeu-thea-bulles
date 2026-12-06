@@ -40,23 +40,41 @@ const Mode = {
 };
 
 /* ---------- mise en page ---------- */
-// place de chaque chat dans une bulle selon son nombre de places (centre, en tailles de chat) ; diamètre : SETTINGS.pile.d
+// place de chaque chat dans une bulle (visuel seulement : la géométrie du tas, dans logic.js, ne change pas).
+// Unité = taille de chat. Selon le nombre m de chats présents : case [centre x, centre y, largeur max, hauteur max] ;
+// le chat y est dessiné aussi grand que ses proportions le permettent sans sortir du cercle de la bulle (donc jamais
+// sur le chat d'une bulle voisine) : quand une bulle se vide, ceux qui restent prennent la place. 3 chats : trop
+// serrés pour grossir, chacun dans un carré de 1, calé en bas (peut déborder un peu du cercle).
 const PILE = SETTINGS.pile;
-const BUB = {
-  1: [[0, 0]],
-  2: [[-.51, .03], [.51, -.03]],
+const CELL = {
+  1: [[0, 0, 1.45, 1.45]],
+  2: { 2: [[-.56, 0, 1.1, 1.4], [.56, 0, 1.1, 1.4]], 3: [[-.62, 0, 1.22, 1.5], [.62, 0, 1.22, 1.5]] },
   3: [[-.51, .34], [.51, .34], [0, -.68]],
 };
+// dessin du j-ième des m chats présents (sorte) dans une bulle à n places : { x (centre), y (bas), w, h }
+const catFitMemo = {};
+function catFit(n, m, j, sorte) {
+  const key = [n, m, j, sorte].join(':'); if (catFitMemo[key]) return catFitMemo[key];
+  const q = CHATS[sorte].w / CHATS[sorte].h;
+  if (m === 3) { const c = CELL[3][j], h = Math.min(1, 1 / q); return (catFitMemo[key] = { x: c[0], y: c[1] + .5, w: h * q, h }); }
+  const c = m === 1 ? CELL[1][0] : CELL[2][n][j], r = PILE.d[n] / 2;
+  let lo = 0, hi = Math.min(c[3], c[2] / q);              // la plus grande hauteur dont le cadre tient dans le cercle
+  for (let k = 0; k < 24; k++) { const h = (lo + hi) / 2; (Math.hypot(Math.abs(c[0]) + h * q / 2, Math.abs(c[1]) + h / 2) <= r ? lo = h : hi = h); }
+  return (catFitMemo[key] = { x: c[0], y: c[1] + lo / 2, w: lo * q, h: lo });
+}
 // le bocal (PILE.w tailles de chat de large) remplit la zone : la ligne des bulles jouables (PILE.open) + une
 // grosse bulle + un peu de brume doivent tenir en hauteur. Au-dessus, le reste du tas (voilé) sort de l'écran.
 function layout() {
   const play = $('.play'), W = play.clientWidth, v = vm(), L = LEVELS[state.level], land = innerWidth > innerHeight;
-  const bw = Math.min((land ? 23 : 25) * v, (W - (L.beds + 1) * 3 * v) / L.beds);
   const cu = land ? 13 * v : Math.max(12.4 * v, Math.min(14 * v, (W - 6 * 2 * v) / 5));
+  const WB = land ? W - cu - 5 * v : W;                     // paysage : les lits au-dessus du tas, pas des coussins
+  const bw = Math.min((land ? 23 : 25) * v, (WB - (L.beds + 1) * 3 * v) / L.beds);
   play.style.setProperty('--bw', bw + 'px'); play.style.setProperty('--cu', cu + 'px');
   const fw = field.clientWidth, fh = field.clientHeight;
-  const s = state.s = Math.min(17 * v, (fw - 2 * v) / PILE.w, (fh - 1.4 * v) / (PILE.open + PILE.d[3] / 2 + .4));
+  const s = state.s = Math.min(17 * v, (fw - 2 * v) / PILE.w, (fh - 1.4 * v) / (PILE.open + PILE.d[3] / 2 + .9));
   state.ox = (fw - PILE.w * s) / 2; state.oy = fh - .8 * v;
+  // fondu du haut du tas : de transparent (bord du champ) à opaque juste au-dessus des bulles jouables les plus hautes
+  field.style.setProperty('--fade', Math.max(6 * v, state.oy - (PILE.open + PILE.d[3] / 2 + .05) * s) + 'px');
   if (state.M) state.M.bubbles.forEach(b => placeBubble(b, false));
 }
 const X = x => state.ox + x * state.s, Y = y => state.oy - y * state.s;
@@ -91,7 +109,7 @@ function bubbleView(b) {
 }
 // pose la bulle (sauf cats = chats seulement) et ses chats à leur place (anim = en douceur) ; voilée si pas jouable
 function placeBubble(b, anim, catsOnly) {
-  const a = bubbleView(b), s = state.s, at = BUB[b.n];
+  const a = bubbleView(b), s = state.s;
   if (!catsOnly) {
     if (a._fall) a._fall.kill();
     a.style.left = X(b.x) + 'px'; a.style.top = Y(b.y) + 'px';
@@ -102,16 +120,18 @@ function placeBubble(b, anim, catsOnly) {
     gsap.set(a.querySelector('.fog'), { opacity: b.open ? 0 : 1, scale: 1 });
   }
   const go = (el, v) => (anim ? gsap.to(el, { ...v, duration: .4, ease: 'back.out(1.6)' }) : gsap.set(el, v));
+  const occ = b.stacks.map((st, i) => (st ? i : -1)).filter(i => i >= 0);
   b.stacks.forEach((st, i) => {
     if (!st) return;
-    const [px, py] = at[i];
+    const j = occ.indexOf(i);
     st.forEach((cat, depth) => {
       const el = catView(cat);
       if (el.parentNode !== a) a.appendChild(el);
       el.classList.toggle('back', depth > 0);
       el._drag[depth || !b.open ? 'disable' : 'enable']();
-      const k = depth ? .8 : 1, w = s * k;
-      go(el, { left: (px - (depth ? .22 : 0)) * s - w / 2, top: (py - (depth ? .32 : 0)) * s - w / 2, width: w, height: w, x: 0, y: 0 });
+      // cadre (cible ≥ 1 taille de chat) ; l'image y est en « contain », calée en bas : son dessin = f.w × f.h
+      const f = catFit(b.n, occ.length, j, cat.s), k = depth ? .8 : 1, w = Math.max(f.w, 1) * k * s, h = Math.max(f.h, 1) * k * s;
+      go(el, { left: (f.x - (depth ? .18 : 0)) * s - w / 2, top: (f.y - (depth ? .2 : 0)) * s - h, width: w, height: h, x: 0, y: 0 });
     });
   });
 }
@@ -153,6 +173,7 @@ function jump(cat, delay, target, onLand) {
     const tEl = target(), r = tEl.getBoundingClientRect(), x0 = parseFloat(el.style.left), y0 = parseFloat(el.style.top);
     const dx = r.left - x0, dy = r.top - y0, up = Math.min(0, dy) - 9 * vm();
     sound('hop'); el.classList.add('flying'); let last = 0;
+    gsap.to(el, { scale: 1.35, duration: FLY / 2, ease: 'sine.out', yoyo: true, repeat: 1, overwrite: 'auto' });   // grossit en plein vol
     gsap.to(el, { duration: FLY, ease: 'power1.inOut', width: r.width, height: r.height,
       onUpdate() { const t = T(); if (t - last > .02) { last = t; trail(el); } },
       motionPath: { path: [{ x: 0, y: 0 }, { x: dx * .5, y: up }, { x: dx, y: dy }], curviness: 1.1 },
@@ -183,9 +204,16 @@ function sparkles(cx, cy, n, R) {
 }
 
 /* ---------- jouer les événements d'un coup (logic.js) ---------- */
+// un chat quitte sa bulle : ceux qui restent s'installent plus grand (si la bulle n'a pas éclaté)
+function roomy(cat) {
+  const a = catView(cat).closest('.anchor'); if (!a) return;
+  const b = state.M.bubbles.find(o => state.bubbles.get(o.id) === a);
+  if (b) later(.12, () => { if (state.M.bubbles.includes(b)) placeBubble(b, true, true); });
+}
 function run(ev) {
   const now = T(), fallEnd = new Map(); let end = now, nf = 0;
   for (const e of ev) {
+    if (e.t === 'bed' || e.t === 'cushion') roomy(e.cat);
     if (e.t === 'bed' || e.t === 'jump') {
       const v = bedView(e.bed), start = Math.max(now + (e.t === 'jump' ? .1 : 0), v.readyAt), land = start + FLY;
       v.lastLand = Math.max(v.lastLand, land); end = Math.max(end, land);
@@ -433,7 +461,9 @@ Mode.set(Mode.easy);
 addEventListener('resize', () => requestAnimationFrame(() => { if (state.screen === 'play') layout(); }));
 function route() { const n = new URLSearchParams(location.hash.slice(1)).get('n'); n && LEVELS[n] ? start(+n) : menu(); }
 addEventListener('hashchange', route);
-if (window.TheaKit) { TheaKit.dock($('.side .kit')); if (TheaKit.buildIn) TheaKit.buildIn($('.side')); }
+// numéro de build : dans la barre en portrait ; en paysage la barre est trop étroite → coin haut droit de la zone de jeu
+function placeBuild() { if (window.TheaKit && TheaKit.buildIn) TheaKit.buildIn(innerWidth > innerHeight ? $('#buildbox') : $('.side')); }
+if (window.TheaKit) { TheaKit.dock($('.side .kit')); placeBuild(); addEventListener('resize', placeBuild); }
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !/127\.0\.0\.1|localhost/.test(location.hostname)) navigator.serviceWorker.register('sw.js');
 route();
 window.__bulles = { state, Logic, start, menu, run, hint, boost, Mode };

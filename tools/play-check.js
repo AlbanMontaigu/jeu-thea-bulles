@@ -62,7 +62,10 @@ const srv = http.createServer((req, res) => {
     const v = await page.evaluate(() => Math.min(innerWidth, innerHeight) / 100), [W, H] = await page.evaluate(() => [innerWidth, innerHeight]);
     await page.evaluate(() => gsap.getTweensOf('.anchor .cat, .anchor .skin, .bed').forEach(t => t.progress(1)));
     await page.evaluate(() => document.querySelectorAll('.tk-help').forEach(e => e.style.animation = 'none'));   // dandinement du bouton d'aide : mesurer au repos
-    const cats = await page.evaluate(() => [...document.querySelectorAll('.anchor:not(.veil) .cat:not(.back)')].map(e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height, a: [...document.querySelectorAll('.anchor')].indexOf(e.closest('.anchor')) }; }));
+    // cadre du chat (cible ≥ 12 vmin) et dessin réel (image en « contain », calée en bas) : deux chats ne doivent jamais se dessiner l'un sur l'autre
+    const cats = await page.evaluate(() => [...document.querySelectorAll('.anchor:not(.veil) .cat:not(.back)')].map(e => { const r = e.getBoundingClientRect(), im = e.querySelector('img'), q = im.naturalWidth / im.naturalHeight;
+      const dw = q > r.width / r.height ? r.width : r.height * q, dh = dw / q, dl = r.left + (r.width - dw) / 2;
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height, img: { left: dl, right: dl + dw, top: r.bottom - dh, bottom: r.bottom }, a: [...document.querySelectorAll('.anchor')].indexOf(e.closest('.anchor')) }; }));
     const skins = await R(page, '.anchor:not(.veil) .skin'), allSkins = await R(page, '.anchor .skin'), beds = await R(page, '.slot'), cus = await R(page, '.cushion'), btn = await R(page, '.side .round, .side .tk-btn');
     const side = (await R(page, '.side'))[0], play = (await R(page, '.play'))[0], field = (await R(page, '#field'))[0];
     const n = await page.evaluate(() => __bulles.state.M.bubbles.flatMap(b => b.open ? b.stacks.filter(Boolean) : []).length);
@@ -77,7 +80,7 @@ const srv = http.createServer((req, res) => {
     const all = [...cats, ...skins, ...beds, ...cus, ...btn];
     t(all.every(r => r.left >= -1 && r.top >= -1 && r.right <= W + 1 && r.bottom <= H + 1), `${L} rien de coupé par le bord de l'écran`);
     t(btn.every(b => !inter(b, play)), `${L} aucun bouton sur le jeu`);
-    cats.forEach((a, i) => cats.forEach((b, j) => { if (i < j) t(!inter(a, b), `${L} chats ${i} et ${j} séparés`); }));
+    cats.forEach((a, i) => cats.forEach((b, j) => { if (i < j) t(!inter(a.img, b.img), `${L} chats ${i} et ${j} séparés`); }));
     allSkins.forEach((a, i) => allSkins.forEach((b, j) => { if (i < j) t(Math.hypot(...[0, 1].map(k => center(a)[k] - center(b)[k])) >= (a.w + b.w) / 2 - 1, `${L} bulles ${i} et ${j} séparées`); }));
     [...cats, ...skins].forEach((c, i) => t(c.left >= field.left - 1 && c.right <= field.right + 1 && c.top >= field.top - 1 && c.bottom <= field.bottom + 1, `${L} bulle/chat ${i} dans sa zone (sous les coussins)`));
     beds.forEach((a, i) => beds.forEach((b, j) => { if (i < j) t(!inter(a, b), `${L} lits ${i} et ${j} séparés`); }));
