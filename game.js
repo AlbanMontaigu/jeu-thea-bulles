@@ -186,7 +186,7 @@ function run(ev) {
     } else if (e.t === 'newbed') {
       makeBed(e.bed, e.k, Math.max(now, state.slotFree[e.k] || 0));
     } else if (e.t === 'win') {
-      state.won = true; later(end - now + .3, fete);
+      state.won = true; armHint(); later(end - now + .3, fete);
     }
   }
   state.busyUntil = Math.max(state.busyUntil, end);
@@ -253,7 +253,7 @@ function act(cat, dest) { armHint(); run(Logic.play(state.M, cat, dest)); }
 function wiggle(el) {
   gsap.fromTo(el, { rotation: 0 }, { keyframes: { rotation: [0, -12, 12, -8, 8, 0] }, duration: .45, ease: 'none' });
 }
-function refuse(el) { wiggle(el); armHint(); later(.5, hint); }
+function refuse(el) { wiggle(el); armHint(); aide.nudge(); }   // l'aide ne vient jamais seule : seul le bouton 👆 bouge
 function tapCat(cat) {
   if (state.screen !== 'play') return;
   const M = state.M, el = catView(cat), w = Logic.where(M, cat);
@@ -288,11 +288,16 @@ function dropCat(cat, px, py) {
   back(); armHint();
 }
 
-/* ---------- aide : un chat qui a son lit pulse ---------- */
-function armHint() { if (state.hintT) state.hintT.kill(); state.hintT = later(SETTINGS.hint, hint); }
+/* ---------- aide : seulement sur le bouton 👆 (kit) ; un chat qui a son lit pulse, jusqu'au prochain geste ----------
+   Sans rien faire pendant SETTINGS.hint s, seul le bouton d'aide bouge. */
+const aide = window.TheaKit && TheaKit.help ? TheaKit.help({ into: $('.side .boost'), idle: SETTINGS.hint, onAsk: () => hint() })
+  : { arm() {}, stop() {}, nudge() {} };
+aide.button && $('.side .boost').prepend(aide.button);
+function armHint() { if (state.hintT) state.hintT.kill(); state.hintT = null; if (state.screen === 'play' && !state.won) aide.arm(); else aide.stop(); }
 function hint() {
   if (state.screen !== 'play' || state.won) return;
-  const mv = Logic.hint(state.M); armHint();
+  const mv = Logic.hint(state.M);
+  if (state.hintT) state.hintT.kill(); state.hintT = later(4.6, hint);   // l'aide demandée reste jusqu'au prochain geste
   if (!mv) return;
   const el = catView(mv.cat); el.classList.add('hint');
   gsap.fromTo(el, { scale: 1 }, { scale: 1.18, duration: .4, yoyo: true, repeat: 5, ease: 'sine.inOut', onComplete: () => el.classList.remove('hint') });
@@ -332,7 +337,7 @@ function levelCards(box, small) {
   });
 }
 function reset() {
-  clearScope(); state.won = false; state.busyUntil = 0; state.slotFree = [];
+  clearScope(); state.won = false; state.busyUntil = 0; state.slotFree = []; aide.stop();
   field.innerHTML = ''; bedsEl.innerHTML = ''; cushionsEl.innerHTML = '';
   state.cats.forEach(el => el._drag && el._drag.kill());
   state.cats.clear(); state.bubbles.clear(); state.beds.clear();

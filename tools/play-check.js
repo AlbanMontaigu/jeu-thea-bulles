@@ -7,7 +7,7 @@
 //   wrong  : un chat glissé sur le mauvais lit revient dans sa bulle ; tape sans lit → coussin
 //   easy   : mode facile (🐣 2 tapes à l'accueil ; tape sur la bulle → un chat utile part)
 //   boost  : 🪄 remplit un lit, 🧹 vide les coussins, 🔀 mélange (partie toujours faisable)
-//   menu   : accueil (3 niveaux), #n=…  ;  hint : l'aide pulse après 10 s
+//   menu   : accueil (3 niveaux), #n=…  ;  hint : après 10 s le bouton 👆 bouge, une tape dessus fait pulser un chat
 // Dernière ligne : VERDICT: OK|FAIL. La preuve « jamais bloqué » (centaines de parties) : tools/logic-check.js.
 const path = require('path'), fs = require('fs'), http = require('http');
 const { chromium } = require('playwright-core');
@@ -61,6 +61,7 @@ const srv = http.createServer((req, res) => {
   async function layoutChecks(page, L) {
     const v = await page.evaluate(() => Math.min(innerWidth, innerHeight) / 100), [W, H] = await page.evaluate(() => [innerWidth, innerHeight]);
     await page.evaluate(() => gsap.getTweensOf('.anchor .cat, .anchor .skin, .bed').forEach(t => t.progress(1)));
+    await page.evaluate(() => document.querySelectorAll('.tk-help').forEach(e => e.style.animation = 'none'));   // dandinement du bouton d'aide : mesurer au repos
     const cats = await page.evaluate(() => [...document.querySelectorAll('.anchor:not(.veil) .cat:not(.back)')].map(e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height, a: [...document.querySelectorAll('.anchor')].indexOf(e.closest('.anchor')) }; }));
     const skins = await R(page, '.anchor:not(.veil) .skin'), allSkins = await R(page, '.anchor .skin'), beds = await R(page, '.slot'), cus = await R(page, '.cushion'), btn = await R(page, '.side .round, .side .tk-btn');
     const side = (await R(page, '.side'))[0], play = (await R(page, '.play'))[0], field = (await R(page, '#field'))[0];
@@ -191,7 +192,7 @@ const srv = http.createServer((req, res) => {
       const b0 = await snap(page); await tap(page, full); await wait(120);
       const b1 = await snap(page), rot = await page.evaluate(id => Math.abs(gsap.getProperty(document.querySelector(`.cat[data-id="${id}"]`), 'rotation')), full);
       t(b1.inB === b0.inB && b1.cu === 5 && rot > 0.5, `${o.L} coussins pleins : le chat sans lit gigote et reste (rotation ${rot.toFixed(1)})`);
-      t(await until(page, () => !!document.querySelector('.cat.hint'), null, 3000), `${o.L} … et l'aide montre un chat`);
+      t(await until(page, () => !!document.querySelector('.tk-help.tk-nudge'), null, 1000) && !(await page.evaluate(() => !!document.querySelector('.cat.hint'))), `${o.L} … et seul le bouton d'aide bouge (l'aide ne vient pas seule)`);
     } else t(true, 'coussins pleins : tirage sans cas (ignoré)');
     await done(o);
   }
@@ -257,7 +258,12 @@ const srv = http.createServer((req, res) => {
   if (ONLY.includes('hint')) {
     const o = await open('#n=1', [1280, 800], 1), { page } = o;
     await page.evaluate(() => { gsap.globalTimeline.timeScale(8); });
-    t(await until(page, () => !!document.querySelector('.cat.hint'), null, 4000), `${o.L} après 10 s sans rien faire, un chat pulse`);
+    t(await until(page, () => !!document.querySelector('.tk-help.tk-nudge'), null, 4000), `${o.L} après 10 s sans rien faire, le bouton d'aide bouge`);
+    t(!(await page.evaluate(() => !!document.querySelector('.cat.hint'))), `${o.L} … et aucun chat ne pulse tout seul`);
+    const hb = await page.evaluate(() => { const r = document.querySelector('.tk-help').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+    await page.mouse.click(hb[0], hb[1]);
+    t(await until(page, () => !!document.querySelector('.cat.hint'), null, 2000), `${o.L} tape sur 👆 : un chat pulse`);
+    t(!(await page.evaluate(() => document.querySelector('.tk-help').classList.contains('tk-nudge'))), `${o.L} … et le bouton se calme`);
     const ok = await page.evaluate(() => { const el = document.querySelector('.cat.hint'), M = __bulles.state.M, c = __bulles.Logic.fronts(M).find(c => c.id === el.dataset.id); return c && __bulles.Logic.bedFor(M, c) >= 0; });
     t(ok, `${o.L} … et c'est un chat qui a son lit`);
     await done(o);
