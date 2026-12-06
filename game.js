@@ -17,7 +17,7 @@ const rnd = n => Math.floor(Math.random() * n);
 const vm = () => Math.min(innerWidth, innerHeight) / 100;
 const own = t => (state.scope.push(t), t);
 const later = (s, fn) => own(gsap.delayedCall(s, fn));
-function clearScope() { state.scope.forEach(t => t.kill()); state.scope = []; gsap.killTweensOf('.anchor, .cat, .skin, .bed, #fly > *'); flyEl.innerHTML = ''; }
+function clearScope() { state.scope.forEach(t => t.kill()); state.scope = []; gsap.killTweensOf('.anchor, .cat, .skin, .bed, .pips i, #fly > *'); flyEl.innerHTML = ''; }
 
 /* ---------- sons ---------- */
 const SND = window.Howl ? {
@@ -81,7 +81,8 @@ function bubbleView(b) {
   let a = state.bubbles.get(b.id);
   if (a) return a;
   a = document.createElement('div'); a.className = 'anchor';
-  a.innerHTML = '<div class="skin"></div><div class="gloss"></div><div class="fog"></div>';
+  a.innerHTML = '<div class="skin"></div><div class="gloss"></div><div class="fog"></div><i class="spark">' + ART.star() + '</i>';
+  a.querySelector('.spark').style.animationDelay = -(Math.random() * 4.6).toFixed(2) + 's';
   a.querySelector('.skin').addEventListener('pointerdown', () => tapBubble(b.id));
   field.appendChild(a); state.bubbles.set(b.id, a);
   own(gsap.to(a, { y: '+=' + (0.4 + Math.random() * .3) * vm(), x: '+=' + (Math.random() - .5) * .5 * vm(),
@@ -97,6 +98,7 @@ function placeBubble(b, anim, catsOnly) {
     a.classList.toggle('veil', !b.open);
     const D = PILE.d[b.n] * s;
     for (const k of ['.skin', '.gloss', '.fog']) gsap.set(a.querySelector(k), { width: D, height: D, left: -D / 2, top: -D / 2 });
+    gsap.set(a.querySelector('.spark'), { left: D * .3, top: -D * .3 });        // sur le bord, en haut à droite
     gsap.set(a.querySelector('.fog'), { opacity: b.open ? 0 : 1, scale: 1 });
   }
   const go = (el, v) => (anim ? gsap.to(el, { ...v, duration: .4, ease: 'back.out(1.6)' }) : gsap.set(el, v));
@@ -114,17 +116,22 @@ function placeBubble(b, anim, catsOnly) {
   });
 }
 function bedView(bed) { return state.beds.get(bed.id); }
+// les pastilles de la carte s'allument une par une (une par chat arrivé dans le panier)
+function pips(v) {
+  const n = v.places.filter(p => p.querySelector('.cat')).length;
+  v.pips.forEach((p, i) => { if (i < n && !p.classList.contains('on')) { p.classList.add('on'); gsap.fromTo(p, { scale: 2 }, { scale: 1, duration: .45, ease: 'back.out(3)' }); } });
+}
 function makeBed(bed, k, at) {
   const slot = bedsEl.children[k], el = document.createElement('div'), h = CHATS[bed.s].head, c = CHATS[bed.s];
   el.className = 'bed'; el.dataset.s = bed.s;
-  el.innerHTML = ART.bedBack() + '<div class="place"></div><div class="place"></div><div class="place"></div>' + ART.bedFront() + '<div class="tag"></div>';
+  el.innerHTML = ART.bedBack() + '<div class="place"></div><div class="place"></div><div class="place"></div>' + ART.bedFront() + '<div class="tag"><div class="face"></div><div class="pips"><i></i><i></i><i></i></div></div>';
   // étiquette : la tête de la sorte attendue (zoom sur l'image)
-  const tag = el.querySelector('.tag'), Tg = 7.4, Z = 1 / h.d;
+  const tag = el.querySelector('.face'), Tg = 7.6, Z = 1 / h.d;
   tag.style.backgroundImage = `url(art/chats/${bed.s}.webp)`;
   tag.style.backgroundSize = `${Z * Tg}vmin auto`;
   tag.style.backgroundPosition = `${Tg / 2 - h.x * Z * Tg}vmin ${Tg / 2 - h.y * Z * Tg * c.h / c.w}vmin`;
   slot.appendChild(el);
-  const v = { el, places: [...el.querySelectorAll('.place')], readyAt: at + .35, lastLand: 0 };
+  const v = { el, places: [...el.querySelectorAll('.place')], pips: [...el.querySelectorAll('.pips i')], readyAt: at + .35, lastLand: 0 };
   state.beds.set(bed.id, v);
   gsap.set(el, { scale: 0, opacity: 0, transformOrigin: '50% 80%' });
   later(Math.max(0, at - T()), () => gsap.to(el, { scale: 1, opacity: 1, duration: .45, ease: 'back.out(2)' }));
@@ -145,15 +152,34 @@ function jump(cat, delay, target, onLand) {
   later(delay, () => {
     const tEl = target(), r = tEl.getBoundingClientRect(), x0 = parseFloat(el.style.left), y0 = parseFloat(el.style.top);
     const dx = r.left - x0, dy = r.top - y0, up = Math.min(0, dy) - 9 * vm();
-    sound('hop');
+    sound('hop'); el.classList.add('flying'); let last = 0;
     gsap.to(el, { duration: FLY, ease: 'power1.inOut', width: r.width, height: r.height,
+      onUpdate() { const t = T(); if (t - last > .02) { last = t; trail(el); } },
       motionPath: { path: [{ x: 0, y: 0 }, { x: dx * .5, y: up }, { x: dx, y: dy }], curviness: 1.1 },
       onComplete() {
-        tEl.appendChild(el); gsap.set(el, { clearProps: 'all' });
+        el.classList.remove('flying'); tEl.appendChild(el); gsap.set(el, { clearProps: 'all' });
         gsap.fromTo(el, { scaleY: .8, scaleX: 1.15 }, { scaleX: 1, scaleY: 1, duration: .35, ease: 'elastic.out(1, .5)', transformOrigin: '50% 100%' });
         if (onLand) onLand();
       } });
   });
+}
+
+// une perle de lumière laissée derrière le chat qui vole (et parfois une étincelle)
+function trail(el) {
+  const r = el.getBoundingClientRect(), d = document.createElement('div'), st = Math.random() < .3;
+  d.className = st ? 'star' : 'trail'; if (st) d.innerHTML = ART.star(); flyEl.prepend(d);
+  gsap.set(d, { left: r.left + r.width / 2 + (Math.random() - .5) * r.width * .3, top: r.top + r.height * .55 + (Math.random() - .5) * r.height * .3, xPercent: -50, yPercent: -50 });
+  gsap.to(d, { scale: .15, opacity: 0, rotation: st ? 90 : 0, duration: .6, ease: 'power1.in', onComplete: () => d.remove() });
+}
+// fête légère : étincelles qui jaillissent d'un point
+function sparkles(cx, cy, n, R) {
+  for (let i = 0; i < n; i++) {
+    const d = document.createElement('div'), ang = Math.random() * Math.PI * 2, dist = R * (.6 + Math.random() * .7);
+    d.className = 'star'; d.innerHTML = ART.star(); flyEl.appendChild(d);
+    gsap.set(d, { left: cx, top: cy, xPercent: -50, yPercent: -50, scale: .3 });
+    gsap.to(d, { x: Math.cos(ang) * dist, y: Math.sin(ang) * dist, scale: .6 + Math.random() * .7, rotation: 180, duration: .7, ease: 'power2.out' });
+    gsap.to(d, { opacity: 0, duration: .35, delay: .4, onComplete: () => d.remove() });
+  }
 }
 
 /* ---------- jouer les événements d'un coup (logic.js) ---------- */
@@ -164,7 +190,7 @@ function run(ev) {
       const v = bedView(e.bed), start = Math.max(now + (e.t === 'jump' ? .1 : 0), v.readyAt), land = start + FLY;
       v.lastLand = Math.max(v.lastLand, land); end = Math.max(end, land);
       const cat = e.cat;
-      jump(cat, start - now, () => v.places[e.place], () => { sound('miaou'); });
+      jump(cat, start - now, () => v.places[e.place], () => { sound('miaou'); pips(v); });
     } else if (e.t === 'cushion') {
       const el = catView(e.cat);
       jump(e.cat, 0, () => cushionsEl.children[e.i], () => el._drag.enable());
@@ -196,12 +222,23 @@ function popBubble(id) {
   state.bubbles.delete(id);
   const r = a.querySelector('.skin').getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
   sound('pop');
-  for (let i = 0; i < 10; i++) {
-    const d = document.createElement('div'), ang = i / 10 * Math.PI * 2; d.className = 'drop'; flyEl.appendChild(d);
-    gsap.set(d, { left: cx, top: cy, xPercent: -50, yPercent: -50 });
-    gsap.to(d, { x: Math.cos(ang) * r.width * .7, y: Math.sin(ang) * r.width * .7 + 3 * vm(), opacity: 0, scale: .4, duration: .6, ease: 'power2.out', onComplete: () => d.remove() });
+  const ring = document.createElement('div'); ring.className = 'ring'; flyEl.appendChild(ring);
+  gsap.set(ring, { left: cx, top: cy, width: r.width, height: r.height, xPercent: -50, yPercent: -50 });
+  gsap.to(ring, { scale: 1.6, opacity: 0, duration: .5, ease: 'power2.out', onComplete: () => ring.remove() });
+  for (let i = 0; i < 14; i++) {
+    const d = document.createElement('div'), ang = i / 14 * Math.PI * 2 + Math.random() * .3, k = .55 + Math.random() * .4;
+    d.className = 'drop ' + ['', 'pk', 'yl'][i % 3]; flyEl.appendChild(d);
+    gsap.set(d, { left: cx + Math.cos(ang) * r.width * .4, top: cy + Math.sin(ang) * r.width * .4, xPercent: -50, yPercent: -50 });
+    gsap.to(d, { x: Math.cos(ang) * r.width * k, y: Math.sin(ang) * r.width * k + 5 * vm(), opacity: 0, scale: .3, duration: .7, ease: 'power2.out', onComplete: () => d.remove() });
   }
-  gsap.to(a.querySelectorAll('.skin, .gloss, .fog'), { scale: 1.35, opacity: 0, duration: .22, ease: 'power2.out', onComplete: () => a.remove() });
+  sparkles(cx, cy, 6, r.width * .7);
+  for (let i = 0; i < 4; i++) {
+    const m = document.createElement('div'), w = (2 + Math.random() * 3) * vm(); m.className = 'mini'; flyEl.appendChild(m);
+    gsap.set(m, { left: cx + (Math.random() - .5) * r.width * .6, top: cy + (Math.random() - .2) * r.height * .4, width: w, height: w, xPercent: -50, yPercent: -50, scale: .2 });
+    gsap.to(m, { scale: 1, y: -(10 + Math.random() * 10) * vm(), x: (Math.random() - .5) * 8 * vm(), duration: 1.4 + Math.random() * .6, ease: 'sine.out' });
+    gsap.to(m, { opacity: 0, duration: .3, delay: 1.3, onComplete: () => m.remove() });
+  }
+  gsap.to(a.querySelectorAll('.skin, .gloss, .fog, .spark'), { scale: 1.35, opacity: 0, duration: .22, ease: 'power2.out', onComplete: () => a.remove() });
 }
 // chute le long du chemin calculé par logic.js (tout droit, roulement sur une voisine…), puis petit rebond
 function fallBubble(e, at) {
@@ -234,6 +271,7 @@ function fullBed(bed, v) {
   sound('ronron');
   v.el.classList.add('glow');
   const r = v.el.getBoundingClientRect();
+  sparkles(r.left + r.width / 2, r.top + r.height * .4, 8, r.width * .6);
   for (let i = 0; i < 4; i++) {
     const h = document.createElement('div'); h.className = 'heart'; h.innerHTML = ART.heart(); flyEl.appendChild(h);
     gsap.set(h, { left: r.left + r.width * (.2 + .2 * i), top: r.top + r.height * .3, xPercent: -50, scale: .3 });
@@ -330,7 +368,7 @@ function levelCards(box, small) {
   box.innerHTML = '';
   [['roux', 1], ['siamois', 2], ['noir', 3]].forEach(([c, n]) => {
     const b = document.createElement('button'); b.className = 'level'; b.dataset.n = n; b.setAttribute('aria-label', 'Niveau ' + n);
-    b.innerHTML = `<div class="ball"><div class="skin"></div><img src="art/chats/${c}.webp" alt=""><div class="gloss"></div></div><div class="dots">${'<i></i>'.repeat(n)}</div>`;
+    b.innerHTML = `<div class="ball"><div class="skin"></div><img src="art/chats/${c}.webp" alt=""><div class="gloss"></div><i class="spark">${ART.star()}</i><i class="spark">${ART.star()}</i></div><div class="dots">${'<i></i>'.repeat(n)}</div>`;
     b.onclick = () => { gsap.fromTo(b, { scale: .9 }, { scale: 1, duration: .3, ease: 'back.out(3)' }); start(n); };
     box.appendChild(b);
     if (!small) gsap.to(b.querySelector('.ball'), { y: -1.2 * vm(), duration: 1.8 + n * .3, yoyo: true, repeat: -1, ease: 'sine.inOut' });
@@ -368,6 +406,16 @@ function fete() {
   burst(.2, 60); burst(.8, 120); later(.5, () => burst(.5, 90));
   later(2.2, () => { setScreen('end'); gsap.from('#again', { scale: 0, duration: .5, ease: 'back.out(2)' }); });
 }
+// décor : ciel du soir peint (art.js) + étoiles qui scintillent dans le haut
+(function sky() {
+  const el = $('#sky'); el.innerHTML = ART.sky();
+  for (let i = 0; i < 26; i++) {
+    const d = document.createElement('i'), big = i < 10;
+    d.className = big ? 'tw' : 'dot'; if (big) { d.innerHTML = ART.star(); d.style.animationDelay = -(Math.random() * 3.6).toFixed(2) + 's'; }
+    d.style.left = (Math.random() * 100).toFixed(1) + '%'; d.style.top = (Math.random() * (big ? 40 : 50)).toFixed(1) + '%';
+    el.appendChild(d);
+  }
+})();
 $('#again').innerHTML = ART.play();
 $('#again').onclick = () => start(state.level);
 levelCards($('#menu .levels')); levelCards($('#end .levels'), true);
