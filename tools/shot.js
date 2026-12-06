@@ -31,7 +31,7 @@ const srv = http.createServer((req, res) => {
       await pg.evaluate(async mode => {
         const { state, Logic, run } = __bulles, M = state.M, sleep = ms => new Promise(r => setTimeout(r, ms));
         // en cours : 1 lit plein, un lit entamé, 2 chats mis de côté ; fin : tout
-        for (let i = 0; i < 60 && !state.won; i++) {
+        for (let i = 0; i < 300 && !state.won; i++) {
           const mv = Logic.hint(M); if (!mv) break;
           const onCu = M.cushions.filter(Boolean).length;
           if (mode === 'mid' && M.done >= 3 && onCu >= 2 && M.slots.some(b => b && b.cats.length)) break;

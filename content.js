@@ -7,11 +7,11 @@
  *
  * LEVELS : niveaux ● ●● ●●●.
  *   beds   : nombre de lits (3 places chacun) ;
- *   sorts  : nombre de sortes [min, max] ; cats : nombre de chats (multiple de 3) ;
- *   bubbles: nombre de bulles [min, max] ; per : chats visibles par bulle [min, max] (≤ 4) ;
- *   hidden : chats cachés derrière un autre (silhouette) [min, max] ; cells : places de bulles sur l'écran.
+ *   sorts  : nombre de sortes [min, max] (6 au plus : sortes « like » exclues) ; cats : nombre de chats (multiple de 3) ;
+ *   per    : chats par bulle [min, max] (1 à 3 ; le nombre de bulles en découle) ;
+ *   hidden : chats cachés derrière un autre (silhouette) [min, max].
  *
- * SETTINGS : coussins, aide, tailles.
+ * SETTINGS : coussins, aide, tas de bulles, limite du solveur.
  */
 const CHATS = {
   roux:    { w: 207, h: 360, head: { x: .5,  y: .2,  d: .6 },  like: ['tabby'] },
@@ -26,15 +26,18 @@ const CHATS = {
 };
 
 const LEVELS = {
-  1: { beds: 2, sorts: [2, 3], cats: 9,  bubbles: [5, 6], per: [1, 2], hidden: [0, 0], cells: 6 },
-  2: { beds: 3, sorts: [4, 4], cats: 15, bubbles: [6, 6], per: [1, 3], hidden: [0, 0], cells: 6 },
-  3: { beds: 4, sorts: [5, 6], cats: 21, bubbles: [6, 6], per: [2, 3], hidden: [4, 6], cells: 6 },
+  1: { beds: 2, sorts: [3, 3], cats: 21, per: [1, 2], hidden: [0, 0] },
+  2: { beds: 3, sorts: [5, 5], cats: 42, per: [1, 3], hidden: [0, 0] },
+  3: { beds: 4, sorts: [6, 6], cats: 60, per: [2, 3], hidden: [10, 14] },
 };
 
 const SETTINGS = {
   cushions: 5,        // coussins d'attente
   hint: 10,           // s sans rien faire → un chat qui a un lit pulse
-  maxPer: 4,          // chats visibles au plus dans une bulle
+  // tas de bulles (unité = taille d'un chat) : largeur du bocal, ligne des bulles jouables (centre dessous),
+  // écart entre bulles (≥ 2 × flottement), diamètre d'une bulle selon son nombre de places
+  pile: { w: 8, open: 4, gap: .13, d: [0, 1.6, 2.25, 2.5] },
+  solver: 15000,      // nœuds au plus par recherche (au-delà : « non », le chat gigote)
 };
 
 if (typeof module !== 'undefined') module.exports = { CHATS, LEVELS, SETTINGS };

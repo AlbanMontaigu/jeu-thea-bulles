@@ -1,6 +1,8 @@
 // Joue « Bulles de chats » au doigt simulé (souris Playwright) et contrôle la mise en page.
-// node tools/play-check.js [--only layout,play,wrong,easy,boost,menu,hint] [--size 1280x800] (| tail -20)
-//   layout : 6 tailles × niveaux : cibles ≥ 12 vmin, rien ne se chevauche (chats, bulles, lits, coussins, boutons), rien de coupé
+// node tools/play-check.js [--only layout,play,pile,wrong,easy,boost,menu,hint] [--size 1280x800] (| tail -20)
+//   layout : 6 tailles × niveaux : cibles ≥ 12 vmin, rien ne se chevauche (chats, bulles, lits, coussins, boutons), rien de coupé,
+//            des bulles voilées (haut du tas) sans chat visible
+//   pile   : une bulle éclate → celles du dessus tombent à leur nouvelle place, une bulle voilée se dévoile (chats visibles)
 //   play   : une partie complète de chaque niveau en gestes réels (tapes et glissés), fête, ▶️ = nouveau tirage
 //   wrong  : un chat glissé sur le mauvais lit revient dans sa bulle ; tape sans lit → coussin
 //   easy   : mode facile (🐣 2 tapes à l'accueil ; tape sur la bulle → un chat utile part)
@@ -12,7 +14,7 @@ const { chromium } = require('playwright-core');
 const ROOT = path.resolve(__dirname, '..');
 const CHROME = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/chromium'].find(p => fs.existsSync(p));
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; };
-const ONLY = arg('--only', 'layout,play,wrong,easy,boost,menu,hint').split(',');
+const ONLY = arg('--only', 'layout,play,pile,wrong,easy,boost,menu,hint').split(',');
 const SIZES = arg('--size', '1280x800,800x1280,1024x768,1366x1024,412x915,915x412').split(',').map(s => s.split('x').map(Number));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wav': 'audio/wav', '.png': 'image/png', '.webp': 'image/webp' };
 
@@ -44,7 +46,7 @@ const srv = http.createServer((req, res) => {
   const R = (page, sel) => page.evaluate(s => [...document.querySelectorAll(s)].map(e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height, id: e.dataset.id || '', b: (e.closest('.anchor') || {}).dataset?.b || '' }; }), sel);
   const settle = page => until(page, () => { const s = __bulles.state; return gsap.globalTimeline.time() > s.busyUntil + .1; });
   const snap = page => page.evaluate(() => { const M = __bulles.state.M; return M && { done: M.done, total: M.total, cu: M.cushions.filter(Boolean).length, bubbles: M.bubbles.length,
-    inB: M.bubbles.flatMap(b => b.stacks.flat()).length, beds: M.slots.filter(Boolean).length, won: __bulles.state.won, screen: __bulles.state.screen }; });
+    inB: M.bubbles.flatMap(b => b.stacks.filter(Boolean).flat()).length, beds: M.slots.filter(Boolean).length, won: __bulles.state.won, screen: __bulles.state.screen }; });
   const catRect = async (page, id) => (await R(page, `.cat[data-id="${id}"]`))[0];
   async function tap(page, id) { const r = await catRect(page, id); const [x, y] = center(r); await page.mouse.click(x, y); }
   async function drag(page, id, sel) {
@@ -59,11 +61,15 @@ const srv = http.createServer((req, res) => {
   async function layoutChecks(page, L) {
     const v = await page.evaluate(() => Math.min(innerWidth, innerHeight) / 100), [W, H] = await page.evaluate(() => [innerWidth, innerHeight]);
     await page.evaluate(() => gsap.getTweensOf('.anchor .cat, .anchor .skin, .bed').forEach(t => t.progress(1)));
-    const cats = await page.evaluate(() => [...document.querySelectorAll('.anchor .cat:not(.back)')].map(e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height, a: [...document.querySelectorAll('.anchor')].indexOf(e.closest('.anchor')) }; }));
-    const skins = await R(page, '.anchor .skin'), beds = await R(page, '.slot'), cus = await R(page, '.cushion'), btn = await R(page, '.side .round, .side .tk-btn');
+    const cats = await page.evaluate(() => [...document.querySelectorAll('.anchor:not(.veil) .cat:not(.back)')].map(e => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height, a: [...document.querySelectorAll('.anchor')].indexOf(e.closest('.anchor')) }; }));
+    const skins = await R(page, '.anchor:not(.veil) .skin'), allSkins = await R(page, '.anchor .skin'), beds = await R(page, '.slot'), cus = await R(page, '.cushion'), btn = await R(page, '.side .round, .side .tk-btn');
     const side = (await R(page, '.side'))[0], play = (await R(page, '.play'))[0], field = (await R(page, '#field'))[0];
-    const n = await page.evaluate(() => __bulles.state.M.bubbles.flatMap(b => b.stacks).length);
-    t(cats.length === n, `${L} ${n} chats visibles dans les bulles (${cats.length})`);
+    const n = await page.evaluate(() => __bulles.state.M.bubbles.flatMap(b => b.open ? b.stacks.filter(Boolean) : []).length);
+    t(cats.length === n, `${L} ${n} chats visibles dans les bulles jouables (${cats.length})`);
+    const veil = await page.evaluate(() => { const M = __bulles.state.M, v = M.bubbles.filter(b => !b.open);
+      return { n: v.length, dom: document.querySelectorAll('.anchor.veil').length,
+        shown: [...document.querySelectorAll('.anchor.veil .cat')].filter(e => getComputedStyle(e).visibility !== 'hidden').length }; });
+    t(veil.n === veil.dom && veil.shown === 0, `${L} ${veil.n} bulles voilées, aucun chat visible dedans (${veil.dom}, ${veil.shown})`);
     t(Math.min(...cats.map(c => Math.min(c.w, c.h))) >= 12 * v - .5, `${L} chats ≥ 12 vmin (${(Math.min(...cats.map(c => c.w)) / v).toFixed(1)})`);
     t(cus.length === 5 && Math.min(...cus.map(c => c.w)) >= 12 * v - .5, `${L} 5 coussins ≥ 12 vmin`);
     t(btn.length >= 5 && Math.min(...btn.map(b => b.w)) >= 9 * v - .5, `${L} boutons du kit + 3 coups de pouce (${btn.length})`);
@@ -71,7 +77,7 @@ const srv = http.createServer((req, res) => {
     t(all.every(r => r.left >= -1 && r.top >= -1 && r.right <= W + 1 && r.bottom <= H + 1), `${L} rien de coupé par le bord de l'écran`);
     t(btn.every(b => !inter(b, play)), `${L} aucun bouton sur le jeu`);
     cats.forEach((a, i) => cats.forEach((b, j) => { if (i < j) t(!inter(a, b), `${L} chats ${i} et ${j} séparés`); }));
-    skins.forEach((a, i) => skins.forEach((b, j) => { if (i < j) t(Math.hypot(...[0, 1].map(k => center(a)[k] - center(b)[k])) >= (a.w + b.w) / 2 - 1, `${L} bulles ${i} et ${j} séparées`); }));
+    allSkins.forEach((a, i) => allSkins.forEach((b, j) => { if (i < j) t(Math.hypot(...[0, 1].map(k => center(a)[k] - center(b)[k])) >= (a.w + b.w) / 2 - 1, `${L} bulles ${i} et ${j} séparées`); }));
     [...cats, ...skins].forEach((c, i) => t(c.left >= field.left - 1 && c.right <= field.right + 1 && c.top >= field.top - 1 && c.bottom <= field.bottom + 1, `${L} bulle/chat ${i} dans sa zone (sous les coussins)`));
     beds.forEach((a, i) => beds.forEach((b, j) => { if (i < j) t(!inter(a, b), `${L} lits ${i} et ${j} séparés`); }));
     cus.forEach((a, i) => { cus.forEach((b, j) => { if (i < j) t(!inter(a, b), `${L} coussins ${i} et ${j} séparés`); }); beds.forEach((b, j) => t(!inter(a, b), `${L} coussin ${i} / lit ${j}`)); });
@@ -81,7 +87,8 @@ const srv = http.createServer((req, res) => {
     for (let k = 0; k < 2; k++) {                   // 2 tirages par cas
       const o = await open('#n=' + n, sz, 20); await settle(o.page);
       await layoutChecks(o.page, o.L + ' tirage ' + k);
-      if (n === 3 && k === 0) t((await o.page.evaluate(() => document.querySelectorAll('.anchor .cat.back').length)) >= 4, `${o.L} des chats cachés (silhouettes)`);
+      if (n === 3 && k === 0) t((await o.page.evaluate(() => document.querySelectorAll('.anchor:not(.veil) .cat.back').length)) >= 1, `${o.L} des chats cachés (silhouettes)`);
+      if (k === 0) t(await o.page.evaluate(() => __bulles.state.M.bubbles.some(b => !b.open)), `${o.L} le tas dépasse de la zone jouable`);
       await done(o);
     }
   }
@@ -89,7 +96,7 @@ const srv = http.createServer((req, res) => {
   /* ---------- partie complète au doigt ---------- */
   async function playAll(o, { useDrag = true, rand = false } = {}) {
     const { page } = o; let moves = 0, taps = 0, drags = 0, cush = 0, refused = 0;
-    for (let step = 0; step < 160; step++) {
+    for (let step = 0; step < 500; step++) {
       await settle(o.page);
       const s = await snap(page); if (s.won) break;
       // une fois sur trois : une tape au hasard sur un chat visible (coussin, refus qui gigote…) ; sinon l'aide
@@ -124,6 +131,38 @@ const srv = http.createServer((req, res) => {
     await wait(400); const again = (await R(o.page, '#again'))[0]; await o.page.mouse.click(...center(again)); await wait(500);
     const s2 = await snap(o.page);
     t(s2.screen === 'play' && s2.done === 0 && s2.inB === s2.total, `${o.L} ▶️ relance une partie (${s2.inB} chats)`);
+    await done(o);
+  }
+
+  /* ---------- le tas : éclatement, chute, dévoilement ---------- */
+  if (ONLY.includes('pile')) for (const sz of [[1280, 800], [800, 1280]]) {
+    const o = await open('#n=2', sz, 4), { page } = o; await settle(page);
+    let fell = 0, unv = 0, moves = 0;
+    for (; moves < 80 && !(fell && unv); moves++) {
+      const mv = await page.evaluate(() => { const M = __bulles.state.M, m = __bulles.Logic.hint(M); return m && { id: m.cat.id }; });
+      if (!mv) break;
+      const before = await page.evaluate(() => Object.fromEntries(__bulles.state.M.bubbles.map(b => [b.id, [b.y, b.open]])));
+      await tap(page, mv.id); await wait(120); await settle(page); await wait(250);
+      const r = await page.evaluate(before => { const { state } = __bulles, M = state.M, out = { fell: 0, unv: 0, bad: [] };
+        for (const b of M.bubbles) {
+          const a = state.bubbles.get(b.id), x = state.ox + b.x * state.s, y = state.oy - b.y * state.s;
+          if (Math.abs(parseFloat(a.style.left) - x) > 2 || Math.abs(parseFloat(a.style.top) - y) > 2) out.bad.push(b.id + ' pas à sa place');
+          if (a.classList.contains('veil') === b.open) out.bad.push(b.id + ' voile faux');
+          if (before[b.id] && before[b.id][0] > b.y + 1e-4) out.fell++;
+          if (before[b.id] && !before[b.id][1] && b.open) {
+            out.unv++;
+            const fog = +getComputedStyle(a.querySelector('.fog')).opacity, cats = [...a.querySelectorAll('.cat')];
+            if (fog > .05) out.bad.push(b.id + ' brume restée');
+            if (!cats.length || cats.some(c => getComputedStyle(c).visibility === 'hidden' || c.getBoundingClientRect().width < 10)) out.bad.push(b.id + ' chats pas visibles');
+          }
+        }
+        return out; }, before);
+      fell += r.fell; unv += r.unv;
+      t(!r.bad.length, `${o.L} coup ${moves} : tas à jour à l'écran (${r.bad.slice(0, 3).join(', ')})`);
+    }
+    t(fell > 0, `${o.L} une bulle éclatée → les bulles du dessus sont tombées (${fell} chutes en ${moves} coups)`);
+    t(unv > 0, `${o.L} une bulle du haut est entrée dans la zone et s'est dévoilée (${unv})`);
+    await layoutChecks(page, o.L + ' après éboulement');
     await done(o);
   }
 
@@ -168,7 +207,7 @@ const srv = http.createServer((req, res) => {
     const lv = (await R(page, '.levels .level'))[1]; await page.mouse.click(...center(lv)); await wait(800); await settle(page);
     let sent = 0;
     for (let i = 0; i < 6; i++) {
-      const sk = await page.evaluate(() => { const a = document.querySelector('.anchor .skin'); const r = a.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * .08]; });
+      const sk = await page.evaluate(() => { const a = document.querySelector('.anchor:not(.veil) .skin'); const r = a.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * .08]; });
       const before = await snap(page); await page.mouse.click(...sk); await wait(150);
       const after = await snap(page); if (after.inB < before.inB) sent++;
       await settle(page); await wait(300);
@@ -185,14 +224,15 @@ const srv = http.createServer((req, res) => {
     let s0 = await snap(page); await click('#b-fill'); let s1 = await snap(page);
     t(s1.done === s0.done + 3, `${o.L} 🪄 un lit se remplit tout seul (${s0.done} → ${s1.done})`);
     // deux chats sur les coussins, puis 🧹
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0, put = 0; i < 12 && put < 2; i++) {   // pas de chat à mettre de côté : on joue un coup d'aide et on réessaie
       const id = await page.evaluate(() => { const M = __bulles.state.M, L = __bulles.Logic; const c = L.fronts(M).find(c => L.bedFor(M, c) < 0 && L.route(M, c)); return c && c.id; });
-      if (id) { await tap(page, id); await settle(page); await wait(300); }
+      const h = id || await page.evaluate(() => { const m = __bulles.Logic.hint(__bulles.state.M); return m && m.cat.id; });
+      if (h) { await tap(page, h); await settle(page); await wait(300); if (id) put++; }
     }
     s0 = await snap(page); await click('#b-broom'); s1 = await snap(page);
     t(s0.cu > 0 && s1.cu === 0 && s1.inB === s0.inB + s0.cu, `${o.L} 🧹 les chats des coussins retournent dans les bulles (${s0.cu} → ${s1.cu})`);
     t(await page.evaluate(() => document.querySelectorAll('.cushion .cat').length === 0), `${o.L} 🧹 coussins vides à l'écran`);
-    const sig = () => page.evaluate(() => __bulles.state.M.bubbles.map(b => b.stacks.map(s => s.map(c => c.id).join('+')).join('/')).join('|'));
+    const sig = () => page.evaluate(() => __bulles.state.M.bubbles.map(b => b.stacks.map(s => s ? s.map(c => c.id).join('+') : '').join('/')).join('|'));
     const g0 = await sig(); await click('#b-mix'); const g1 = await sig();
     t(g0 !== g1, `${o.L} 🔀 les bulles sont mélangées`);
     t(await page.evaluate(() => __bulles.Logic.solvable(__bulles.state.M)), `${o.L} partie toujours faisable après les coups de pouce`);

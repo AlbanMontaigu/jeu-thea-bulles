@@ -8,7 +8,7 @@ const FLY = 0.55, FULL = 1.15;          // durées : saut d'un chat, fête d'un 
 
 const state = {
   screen: 'menu', level: 1, M: null, scope: [],
-  s: 50, cells: [],                     // taille d'un chat dans une bulle (px), centres des places de bulles
+  s: 50, ox: 0, oy: 0,                  // taille d'un chat (px) = unité du tas ; bord gauche et sol du bocal dans #field
   cats: new Map(), bubbles: new Map(), beds: new Map(),  // vues : id → élément(s)
   slotFree: [], busyUntil: 0, hintT: null, won: false,
 };
@@ -40,38 +40,26 @@ const Mode = {
 };
 
 /* ---------- mise en page ---------- */
-// bulle selon son nombre de chats : diamètre (en tailles de chat) et place de chaque chat (centre, en tailles de chat)
+// place de chaque chat dans une bulle selon son nombre de places (centre, en tailles de chat) ; diamètre : SETTINGS.pile.d
+const PILE = SETTINGS.pile;
 const BUB = {
-  1: { d: 1.6, at: [[0, 0]] },
-  2: { d: 2.25, at: [[-.51, .03], [.51, -.03]] },
-  3: { d: 2.5, at: [[-.51, .34], [.51, .34], [0, -.68]] },
-  4: { d: 2.6, at: [[-.51, -.51], [.51, -.51], [-.51, .51], [.51, .51]] },
+  1: [[0, 0]],
+  2: [[-.51, .03], [.51, -.03]],
+  3: [[-.51, .34], [.51, .34], [0, -.68]],
 };
+// le bocal (PILE.w tailles de chat de large) remplit la zone : la ligne des bulles jouables (PILE.open) + une
+// grosse bulle + un peu de brume doivent tenir en hauteur. Au-dessus, le reste du tas (voilé) sort de l'écran.
 function layout() {
-  const play = $('.play'), W = play.clientWidth, v = vm(), L = LEVELS[state.level];
-  const bw = Math.min(25 * v, (W - (L.beds + 1) * 3 * v) / L.beds);
-  const cu = Math.max(12.4 * v, Math.min(14 * v, (W - 6 * 2 * v) / 5));
+  const play = $('.play'), W = play.clientWidth, v = vm(), L = LEVELS[state.level], land = innerWidth > innerHeight;
+  const bw = Math.min((land ? 23 : 25) * v, (W - (L.beds + 1) * 3 * v) / L.beds);
+  const cu = land ? 13 * v : Math.max(12.4 * v, Math.min(14 * v, (W - 6 * 2 * v) / 5));
   play.style.setProperty('--bw', bw + 'px'); play.style.setProperty('--cu', cu + 'px');
-  // places des bulles : grille ou quinconce, celle qui donne les plus grosses bulles
-  const fw = field.clientWidth, fh = field.clientHeight, n = L.cells;
-  let best = null;
-  for (let c = 1; c <= n; c++) for (const zig of [false, true]) {
-    const r = Math.ceil(n / c), pts = [];
-    if (zig && c < 2) continue;
-    for (let i = 0; i < n; i++) {
-      const row = Math.floor(i / c), inRow = row === r - 1 ? n - c * (r - 1) : c, col = i % c, cw = fw / inRow;
-      pts.push({ x: (col + .5) * cw, y: (row + .5 + (zig && col % 2 ? .5 : 0)) * fh / (r + (zig ? .5 : 0)) });
-    }
-    let d = Infinity;
-    pts.forEach((p, i) => { d = Math.min(d, 2 * p.x, 2 * (fw - p.x), 2 * p.y, 2 * (fh - p.y));
-      for (let j = i + 1; j < n; j++) d = Math.min(d, Math.hypot(p.x - pts[j].x, p.y - pts[j].y)); });
-    if (!best || d > best.d + 1) best = { d, pts };
-  }
-  state.s = Math.min(17 * v, (best.d - 1.6 * v) / 2.5);
-  const slack = Math.max(0, (best.d - BUB[3].d * state.s) / 2 - v);
-  state.cells = best.pts.map(p => ({ ...p, jx: (Math.random() - .5) * slack, jy: (Math.random() - .5) * slack }));
+  const fw = field.clientWidth, fh = field.clientHeight;
+  const s = state.s = Math.min(17 * v, (fw - 2 * v) / PILE.w, (fh - 1.4 * v) / (PILE.open + PILE.d[3] / 2 + .4));
+  state.ox = (fw - PILE.w * s) / 2; state.oy = fh - .8 * v;
   if (state.M) state.M.bubbles.forEach(b => placeBubble(b, false));
 }
+const X = x => state.ox + x * state.s, Y = y => state.oy - y * state.s;
 
 /* ---------- vues ---------- */
 function catView(cat) {
@@ -93,27 +81,33 @@ function bubbleView(b) {
   let a = state.bubbles.get(b.id);
   if (a) return a;
   a = document.createElement('div'); a.className = 'anchor';
-  a.innerHTML = '<div class="skin"></div><div class="gloss"></div>';
+  a.innerHTML = '<div class="skin"></div><div class="gloss"></div><div class="fog"></div>';
   a.querySelector('.skin').addEventListener('pointerdown', () => tapBubble(b.id));
   field.appendChild(a); state.bubbles.set(b.id, a);
   own(gsap.to(a, { y: '+=' + (0.4 + Math.random() * .3) * vm(), x: '+=' + (Math.random() - .5) * .5 * vm(),
     duration: 2.2 + Math.random() * 1.6, ease: 'sine.inOut', yoyo: true, repeat: -1, delay: Math.random() }));
   return a;
 }
-// pose la bulle et ses chats à leur place (anim = en douceur)
-function placeBubble(b, anim, only) {
-  const a = bubbleView(b), cell = state.cells[b.cell], s = state.s, n = Math.min(4, b.stacks.length), B = BUB[n] || BUB[1];
-  a.style.left = cell.x + cell.jx + 'px'; a.style.top = cell.y + cell.jy + 'px';
-  const D = B.d * s, go = (el, v) => (anim ? gsap.to(el, { ...v, duration: .4, ease: 'back.out(1.6)' }) : gsap.set(el, v));
-  for (const k of ['.skin', '.gloss']) go(a.querySelector(k), { width: D, height: D, left: -D / 2, top: -D / 2 });
+// pose la bulle (sauf cats = chats seulement) et ses chats à leur place (anim = en douceur) ; voilée si pas jouable
+function placeBubble(b, anim, catsOnly) {
+  const a = bubbleView(b), s = state.s, at = BUB[b.n];
+  if (!catsOnly) {
+    if (a._fall) a._fall.kill();
+    a.style.left = X(b.x) + 'px'; a.style.top = Y(b.y) + 'px';
+    a.classList.toggle('veil', !b.open);
+    const D = PILE.d[b.n] * s;
+    for (const k of ['.skin', '.gloss', '.fog']) gsap.set(a.querySelector(k), { width: D, height: D, left: -D / 2, top: -D / 2 });
+    gsap.set(a.querySelector('.fog'), { opacity: b.open ? 0 : 1, scale: 1 });
+  }
+  const go = (el, v) => (anim ? gsap.to(el, { ...v, duration: .4, ease: 'back.out(1.6)' }) : gsap.set(el, v));
   b.stacks.forEach((st, i) => {
-    const [px, py] = B.at[i] || [0, 0];
+    if (!st) return;
+    const [px, py] = at[i];
     st.forEach((cat, depth) => {
       const el = catView(cat);
-      if (only && !only.includes(el)) return;
       if (el.parentNode !== a) a.appendChild(el);
       el.classList.toggle('back', depth > 0);
-      el._drag[depth ? 'disable' : 'enable']();
+      el._drag[depth || !b.open ? 'disable' : 'enable']();
       const k = depth ? .8 : 1, w = s * k;
       go(el, { left: (px - (depth ? .22 : 0)) * s - w / 2, top: (py - (depth ? .32 : 0)) * s - w / 2, width: w, height: w, x: 0, y: 0 });
     });
@@ -164,7 +158,7 @@ function jump(cat, delay, target, onLand) {
 
 /* ---------- jouer les événements d'un coup (logic.js) ---------- */
 function run(ev) {
-  const now = T(); let end = now;
+  const now = T(), fallEnd = new Map(); let end = now, nf = 0;
   for (const e of ev) {
     if (e.t === 'bed' || e.t === 'jump') {
       const v = bedView(e.bed), start = Math.max(now + (e.t === 'jump' ? .1 : 0), v.readyAt), land = start + FLY;
@@ -175,10 +169,16 @@ function run(ev) {
       const el = catView(e.cat);
       jump(e.cat, 0, () => cushionsEl.children[e.i], () => el._drag.enable());
       end = Math.max(end, now + FLY);
-    } else if (e.t === 'shape' || e.t === 'reveal') {
-      placeBubble(e.bubble, true);
+    } else if (e.t === 'reveal') {
+      placeBubble(e.bubble, true, true);
     } else if (e.t === 'pop') {
       popBubble(e.bubble.id);
+    } else if (e.t === 'fall') {             // le tas s'éboule dans le trou (de bas en haut, un peu décalé)
+      const t1 = fallBubble(e, now + .18 + nf++ * .05);
+      fallEnd.set(e.bubble.id, t1); end = Math.max(end, t1);
+    } else if (e.t === 'unveil') {           // la bulle entre dans la zone : la brume se dissipe, les chats apparaissent
+      const t1 = fallEnd.get(e.bubble.id) || now;
+      later(t1 - now, () => unveil(e.bubble)); end = Math.max(end, t1 + .5);
     } else if (e.t === 'full') {
       const v = bedView(e.bed), t0 = Math.max(now, v.lastLand) + .05;
       later(t0 - now, () => fullBed(e.bed, v));
@@ -201,7 +201,34 @@ function popBubble(id) {
     gsap.set(d, { left: cx, top: cy, xPercent: -50, yPercent: -50 });
     gsap.to(d, { x: Math.cos(ang) * r.width * .7, y: Math.sin(ang) * r.width * .7 + 3 * vm(), opacity: 0, scale: .4, duration: .6, ease: 'power2.out', onComplete: () => d.remove() });
   }
-  gsap.to(a.querySelectorAll('.skin, .gloss'), { scale: 1.35, opacity: 0, duration: .22, ease: 'power2.out', onComplete: () => a.remove() });
+  gsap.to(a.querySelectorAll('.skin, .gloss, .fog'), { scale: 1.35, opacity: 0, duration: .22, ease: 'power2.out', onComplete: () => a.remove() });
+}
+// chute le long du chemin calculé par logic.js (tout droit, roulement sur une voisine…), puis petit rebond
+function fallBubble(e, at) {
+  const a = state.bubbles.get(e.bubble.id); if (!a) return at;
+  const dur = .3 + .2 * Math.sqrt(Math.max(.1, e.h)), D = PILE.d[e.bubble.n] * state.s;
+  later(at - T(), () => {
+    if (a._fall) a._fall.kill();
+    const pts = [{ left: parseFloat(a.style.left), top: parseFloat(a.style.top) }];
+    for (const [x, y] of e.path.slice(1)) {        // points du chemin, sans les doublons (une passe de tassement par point)
+      const p = { left: X(x), top: Y(y) }, q = pts[pts.length - 1];
+      if (Math.hypot(p.left - q.left, p.top - q.top) > 1) pts.push(p);
+    }
+    const end = { left: X(e.bubble.x) + 'px', top: Y(e.bubble.y) + 'px' };
+    if (pts.length < 2) return gsap.set(a, end);
+    a._fall = own(gsap.to(a, { motionPath: { path: pts, curviness: .6 }, duration: dur, ease: 'power2.in', onComplete() {
+      a._fall = null; gsap.set(a, end);
+      gsap.fromTo(a, { scaleX: 1.08, scaleY: .9 }, { scaleX: 1, scaleY: 1, duration: .5, ease: 'elastic.out(1, .4)', transformOrigin: `0px ${D / 2}px` });
+    } }));
+  });
+  return at + dur + .1;
+}
+function unveil(b) {
+  const a = state.bubbles.get(b.id);
+  if (!a || !a.classList.contains('veil') || !state.M.bubbles.includes(b)) return;
+  a.classList.remove('veil'); placeBubble(b, false, true);
+  gsap.to(a.querySelector('.fog'), { opacity: 0, scale: 1.25, duration: .7, ease: 'power1.out' });
+  gsap.fromTo(a.querySelectorAll('.cat'), { scale: 0 }, { scale: 1, duration: .45, delay: .15, ease: 'back.out(2.2)', stagger: .07 });
 }
 function fullBed(bed, v) {
   sound('ronron');
@@ -237,7 +264,7 @@ function tapCat(cat) {
 }
 function tapBubble(id) {
   if (state.screen !== 'play') return;
-  const b = state.M.bubbles.find(x => x.id === id), a = state.bubbles.get(id); if (!b) return;
+  const b = state.M.bubbles.find(x => x.id === id), a = state.bubbles.get(id); if (!b || !b.open) return;
   gsap.fromTo(a.querySelector('.skin'), { scale: .94 }, { scale: 1, duration: .3, ease: 'back.out(3)' });
   if (!Mode.easy) return armHint();
   const mv = Logic.easy(state.M, b); mv ? act(mv.cat, mv.dest) : refuse(a.querySelector('.skin'));
@@ -319,9 +346,14 @@ function start(n) {
   for (let i = 0; i < SETTINGS.cushions; i++) { const c = document.createElement('div'); c.className = 'cushion'; c.innerHTML = ART.cushion(); cushionsEl.appendChild(c); }
   layout();
   M.slots.forEach((bed, k) => bed && makeBed(bed, k, T() + .1 + k * .12));
-  M.bubbles.forEach((b, i) => {
+  // le tas se verse : les bulles tombent du haut, les plus basses d'abord
+  const fh = field.clientHeight;
+  M.bubbles.slice().sort((a, b) => a.y - b.y).forEach((b, i) => {
     placeBubble(b, false);
-    gsap.from(state.bubbles.get(b.id).querySelectorAll('.skin, .gloss, .cat'), { scale: 0, duration: .5, delay: .1 + i * .06, ease: 'back.out(2)' });
+    const a = state.bubbles.get(b.id), d = .1 + Math.min(i, 14) * .05;
+    own(gsap.from(a, { top: Y(b.y) - fh - 20 * vm(), duration: .6, delay: d, ease: 'power2.in' }));
+    later(d + .6, () => gsap.fromTo(a, { scaleX: 1.08, scaleY: .9 }, { scaleX: 1, scaleY: 1, duration: .5, ease: 'elastic.out(1, .4)', transformOrigin: `0px ${PILE.d[b.n] * state.s / 2}px` }));
+    state.busyUntil = Math.max(state.busyUntil, T() + d + .8);
   });
   armHint();
 }

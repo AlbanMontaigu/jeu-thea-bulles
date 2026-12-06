@@ -1,26 +1,120 @@
-/* Bulles de chats : LOGIQUE pure (modèle, règles, solveur, coups de pouce). Aucun DOM, aucune animation :
+/* Bulles de chats : LOGIQUE pure (modèle, tas de bulles, règles, solveur, coups de pouce). Aucun DOM, aucune animation :
  * partagée par game.js (navigateur) et tools/logic-check.js (Node, des centaines de parties au hasard).
  *
+ * Le TAS : les bulles sont des disques empilés « en grain de sable » dans un bocal de largeur SETTINGS.pile.w
+ * (unité = taille d'un chat). Coordonnées : x depuis le bord gauche, y = hauteur du centre au-dessus du sol.
+ * Une bulle tombe tout droit, et si elle se pose sur une seule bulle elle roule de côté (calcul exact, pas à pas
+ * d'angle) jusqu'à toucher une autre bulle, un bord ou le sol. Elle retient les bulles qui la soutiennent (sup) :
+ * elle ne retombe QUE si l'une d'elles éclate (settle). Tout est déterministe : le solveur voit ce que l'écran montre.
+ * Seules les bulles dont le centre est sous la ligne SETTINGS.pile.open sont jouables (open) ; au-dessus, elles sont
+ * dans la brume (on voit la bulle, pas les chats). Une bulle ne descend jamais plus haut qu'elle n'était.
+ *
  * Modèle M :
- *   bubbles  : [{ id, cell, stacks: [[chat devant, chat caché derrière?], …] }]  (stack[0] = visible, tapable)
+ *   bubbles  : [{ id, n (places), x, y, sup: [ids], open, stacks: [[chat devant, chat caché derrière?] | null] × n }]
  *   cushions : [chat | null] × SETTINGS.cushions
  *   slots    : [lit | null] × nombre de lits ; lit = { id, s (sorte), cats: [chats] } (plein à 3)
  *   done, total : chats rangés / à ranger ; order : sortes de la partie (départage fixe)
  * chat = { id, s }.
  *
- * Pas d'échec : un chat ne va sur un coussin que si la partie reste faisable ensuite (solveur) ;
- * sinon il gigote. Un chat qui a son lit y va toujours. Chaque coup renvoie une liste d'événements
- * (bed, cushion, reveal, pop, full, newbed, jump, back, win) que game.js anime dans l'ordre.
+ * Pas d'échec : un chat ne va sur un coussin que si le solveur trouve encore une fin de partie ; sinon il gigote.
+ * Un chat qui a son lit y va toujours. Chaque coup renvoie une liste d'événements (bed, cushion, reveal, pop,
+ * fall, unveil, full, newbed, jump, back, bubble, win) que game.js anime dans l'ordre.
  */
 const Logic = (() => {
   const C = typeof CHATS !== 'undefined' ? CHATS : require('./content.js').CHATS;
   const S = typeof SETTINGS !== 'undefined' ? SETTINGS : require('./content.js').SETTINGS;
+  const P = S.pile;
   const rnd = n => Math.floor(Math.random() * n);
   const range = ([a, b]) => a + rnd(b - a + 1);
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
+  /* ---------- le tas : chute, roulement, tassement ---------- */
+  const R = b => P.d[b.n] / 2 + P.gap / 2;          // rayon de contact (bulle + moitié de l'écart)
+  // la bulle b, posée en (x, y) sur j, roule du côté où elle penche jusqu'à un contact ; stop = posée, sinon elle tombe du bord de j
+  function roll(b, x, y, j, obs, path) {
+    const r = R(b);
+    for (let hop = 0; hop < 20; hop++) {
+      const RR = r + R(j), dx0 = x - j.x;
+      const dir = Math.abs(dx0) > 1e-6 ? Math.sign(dx0) : (b.id % 2 ? 1 : -1);
+      const th0 = Math.asin(Math.min(1, Math.abs(dx0) / RR));
+      let best = Math.PI / 2, kind = 'off', hit = null;
+      const sw = dir > 0 ? (P.w - r - j.x) / RR : (j.x - r) / RR;     // bord du bocal : sin θ = sw
+      if (sw <= Math.sin(th0) + 1e-9) return { x, y, stop: true };
+      if (sw < 1) { best = Math.asin(sw); kind = 'wall'; }
+      const cf = (r - j.y) / RR;                                       // sol : cos θ = cf
+      if (cf >= Math.cos(th0) - 1e-9) return { x, y, stop: true };
+      if (cf > 0 && Math.acos(cf) < best) { best = Math.acos(cf); kind = 'floor'; }
+      for (const o of obs) {                                           // autre bulle : |j + RR·u(θ) − o| = r + R(o)
+        if (o === j) continue;
+        const Ro = r + R(o), ddx = j.x - o.x, ddy = j.y - o.y, dd2 = ddx * ddx + ddy * ddy;
+        if (dd2 > (RR + Ro) * (RR + Ro)) continue;
+        const a = ddx * dir, c = (Ro * Ro - dd2 - RR * RR) / (2 * RR), rho = Math.hypot(a, ddy);
+        if (rho < 1e-12 || Math.abs(c) > rho) continue;
+        const phi = Math.atan2(a, ddy), al = Math.acos(c / rho);
+        for (const t0 of [phi - al, phi + al]) for (const t of [t0 - 2 * Math.PI, t0, t0 + 2 * Math.PI]) {
+          if (t < th0 - 1e-9 || t > best) continue;
+          if (a * Math.cos(t) - ddy * Math.sin(t) >= 0) continue;      // on s'en éloigne : pas un choc
+          best = Math.max(t, th0); kind = 'disc'; hit = o;
+        }
+      }
+      if (path) path.push([j.x + dir * RR * Math.sin((th0 + best) / 2), j.y + RR * Math.cos((th0 + best) / 2)]);
+      x = j.x + dir * RR * Math.sin(best); y = j.y + RR * Math.cos(best);
+      if (path) path.push([x, y]);
+      if (kind === 'off') return { x, y, stop: false };
+      if (kind !== 'disc') return { x, y, stop: true };
+      if (hit.y < y - 1e-7 && dir * (x - hit.x) > 1e-7) { j = hit; continue; }   // passée par-dessus : elle roule encore
+      return { x, y, stop: true };
+    }
+    return { x, y, stop: true };
+  }
+  // b tombe depuis (b.x, b.y) parmi les bulles obs (y = Infinity : versée par le haut)
+  function fall(b, obs, path) {
+    const r = R(b); let x = b.x, y = b.y;
+    for (let g = 0; g < 40; g++) {
+      let land = r, on = null;
+      for (const o of obs) {
+        const RR = r + R(o), dx = x - o.x;
+        if (Math.abs(dx) >= RR - 1e-9) continue;
+        const cy = o.y + Math.sqrt(RR * RR - dx * dx);
+        if (cy <= y + 1e-6 && cy > land) { land = cy; on = o; }
+      }
+      y = land; if (path) path.push([x, y]);
+      if (!on) break;
+      const end = roll(b, x, y, on, obs, path); x = end.x; y = end.y;
+      if (end.stop) break;
+    }
+    b.x = x; b.y = y;
+    b.sup = obs.filter(o => o.y < y + r / 2 && Math.hypot(o.x - x, o.y - y) <= r + R(o) + 1e-5).map(o => o.id);
+  }
+  function pour(M, list) {                 // verse des bulles par le haut, à des places au hasard
+    for (const b of list) { const r = R(b); b.x = r + Math.random() * (P.w - 2 * r); b.y = Infinity; b.open = false; fall(b, M.bubbles, null); M.bubbles.push(b); }
+  }
+  // une bulle a éclaté : celles qu'elle soutenait (et ainsi de suite) retombent, de bas en haut. Les autres bulles
+  // restent des obstacles là où elles sont ; on refait des passes tant que quelque chose bouge (une bulle bloquée
+  // par une voisine qui est partie ensuite repart). Une bulle ne fait que descendre : ça s'arrête toujours.
+  function settle(M, goneId, ev) {
+    const moved = new Set([goneId]), list = new Set(), start = new Map(), paths = new Map();
+    for (let pass = 0; pass < 30; pass++) {
+      let any = false;
+      for (const b of M.bubbles.slice().sort((a, c) => a.y - c.y)) {
+        if (!list.has(b) && !b.sup.some(i => moved.has(i))) continue;
+        if (!list.has(b)) { list.add(b); start.set(b, [b.x, b.y]); if (ev) paths.set(b, [[b.x, b.y]]); }
+        const x0 = b.x, y0 = b.y;
+        fall(b, M.bubbles.filter(o => o !== b), ev ? paths.get(b) : null);
+        if (y0 - b.y > 1e-7 || Math.abs(x0 - b.x) > 1e-7) { moved.add(b.id); any = true; }
+      }
+      if (!any) break;
+    }
+    if (ev) for (const b of list) {
+      const [x0, y0] = start.get(b);
+      if (y0 - b.y > 1e-4 || Math.abs(x0 - b.x) > 1e-4) ev.push({ t: 'fall', bubble: b, path: paths.get(b), h: y0 - b.y });
+    }
+    openUp(M, ev);
+  }
+  function openUp(M, ev) { for (const b of M.bubbles) if (!b.open && b.y <= P.open + 1e-7) { b.open = true; if (ev) ev.push({ t: 'unveil', bubble: b }); } }
+
   /* ---------- lecture ---------- */
-  const fronts = M => M.bubbles.flatMap(b => b.stacks.map(st => st[0]));
+  const fronts = M => M.bubbles.flatMap(b => b.open ? b.stacks.filter(Boolean).map(st => st[0]) : []);
   const bedFor = (M, cat) => {
     let best = -1;
     M.slots.forEach((b, k) => { if (b && b.s === cat.s && b.cats.length < 3 && (best < 0 || b.cats.length > M.slots[best].cats.length)) best = k; });
@@ -29,35 +123,39 @@ const Logic = (() => {
   const freeCushion = M => M.cushions.indexOf(null);
   const where = (M, cat) => {
     const i = M.cushions.indexOf(cat); if (i >= 0) return { cushion: i };
-    for (const b of M.bubbles) for (const st of b.stacks) { const d = st.indexOf(cat); if (d >= 0) return { bubble: b, stack: st, depth: d }; }
+    for (const b of M.bubbles) for (let p = 0; p < b.n; p++) { const st = b.stacks[p]; const d = st ? st.indexOf(cat) : -1; if (d >= 0) return { bubble: b, stack: st, spot: p, depth: d }; }
     return null;
   };
 
-  // sorte du prochain lit : d'abord la plus présente sur les coussins, puis la plus visible dans les bulles
+  // sorte du prochain lit : une sorte qui n'a pas déjà son lit, d'abord la plus présente sur les coussins,
+  // puis la plus visible dans les bulles jouables
   function pickBedSort(M) {
-    const left = {}, cu = {}, fr = {};
-    for (const b of M.bubbles) for (const st of b.stacks) st.forEach((c, d) => { left[c.s] = (left[c.s] || 0) + 1; if (!d) fr[c.s] = (fr[c.s] || 0) + 1; });
+    const left = {}, cu = {}, fr = {}, has = {};
+    for (const b of M.bubbles) for (const st of b.stacks) if (st) st.forEach((c, d) => { left[c.s] = (left[c.s] || 0) + 1; if (!d && b.open) fr[c.s] = (fr[c.s] || 0) + 1; });
     for (const c of M.cushions) if (c) { left[c.s] = (left[c.s] || 0) + 1; cu[c.s] = (cu[c.s] || 0) + 1; }
-    for (const b of M.slots) if (b) left[b.s] = (left[b.s] || 0) - (3 - b.cats.length);
+    for (const b of M.slots) if (b) { left[b.s] = (left[b.s] || 0) - (3 - b.cats.length); has[b.s] = 1; }
     let best = null, score = -1;
     M.order.forEach((s, i) => {
       if (!(left[s] > 0)) return;
-      const v = (cu[s] || 0) * 1000 + (fr[s] || 0) * 10 + (M.order.length - i) * 0.01;
+      const v = (has[s] ? 0 : 1e6) + (cu[s] || 0) * 1000 + (fr[s] || 0) * 10 + (M.order.length - i) * 0.01;
       if (v > score) { score = v; best = s; }
     });
     return best;
   }
 
   /* ---------- écriture ---------- */
-  function take(M, cat, ev) {           // retire un chat de sa bulle ou de son coussin
+  function take(M, cat, ev) {           // retire un chat de sa bulle (une bulle vide éclate, le tas se tasse) ou de son coussin
     const w = where(M, cat);
     if (w.cushion !== undefined) { M.cushions[w.cushion] = null; return; }
-    const { bubble, stack, depth } = w;
+    const { bubble, stack, spot, depth } = w;
     stack.splice(depth, 1);
-    if (!depth && stack.length && ev) ev.push({ t: 'reveal', cat: stack[0], bubble });
-    if (!stack.length) bubble.stacks.splice(bubble.stacks.indexOf(stack), 1);
-    if (!bubble.stacks.length) { M.bubbles.splice(M.bubbles.indexOf(bubble), 1); if (ev) ev.push({ t: 'pop', bubble }); }
-    else if (ev) ev.push({ t: 'shape', bubble });
+    if (!stack.length) bubble.stacks[spot] = null;
+    else if (!depth && ev) ev.push({ t: 'reveal', cat: stack[0], bubble });
+    if (bubble.stacks.every(st => !st)) {
+      M.bubbles.splice(M.bubbles.indexOf(bubble), 1);
+      if (ev) ev.push({ t: 'pop', bubble });
+      settle(M, bubble.id, ev);
+    }
   }
   function intoBed(M, k, cat, ev, from) {
     const bed = M.slots[k];
@@ -89,44 +187,61 @@ const Logic = (() => {
     else { M.cushions[dest.cushion] = cat; if (ev) ev.push({ t: 'cushion', cat, i: dest.cushion }); }
   }
 
-  /* ---------- solveur : la partie est-elle encore faisable ? ---------- */
+  /* ---------- solveur : trouve-t-on encore une fin de partie ? ---------- */
   function clone(M) {
-    return { order: M.order, total: M.total, done: M.done, nextId: M.nextId, cells: M.cells,
-      bubbles: M.bubbles.map(b => ({ id: b.id, cell: b.cell, stacks: b.stacks.map(st => st.slice()) })),
+    return { order: M.order, total: M.total, done: M.done, nextId: M.nextId,
+      bubbles: M.bubbles.map(b => ({ id: b.id, n: b.n, x: b.x, y: b.y, sup: b.sup, open: b.open, stacks: b.stacks.map(st => st && st.slice()) })),
       cushions: M.cushions.slice(), slots: M.slots.map(b => b && { id: b.id, s: b.s, cats: b.cats.slice() }) };
   }
   function key(M) {
-    const st = M.bubbles.flatMap(b => b.stacks.map(s => s.map(c => c.s).join('+'))).sort().join(',');
+    const bu = M.bubbles.map(b => b.id + '@' + Math.round(b.x * 1e3) + ',' + Math.round(b.y * 1e3) + ':' + b.stacks.map(st => st ? st.map(c => c.s).join('+') : '').join('/')).join(';');
     const cu = M.cushions.filter(Boolean).map(c => c.s).sort().join(',');
     const bd = M.slots.filter(Boolean).map(b => b.s + b.cats.length).sort().join(',');
-    return st + '|' + cu + '|' + bd;
+    return bu + '|' + cu + '|' + bd;
   }
-  function moves(M) {                    // coups possibles, ceux qui vont au lit d'abord ; doublons évidents retirés
-    const bed = [], cu = [], seen = new Set(), free = freeCushion(M);
-    for (const b of M.bubbles) for (const st of b.stacks) {
-      const cat = st[0], k = bedFor(M, cat), sig = cat.s + '/' + (st[1] ? st[1].s : '') + '/' + (k >= 0);
-      if (seen.has(sig)) continue; seen.add(sig);
-      if (k >= 0) bed.push({ cat, dest: { bed: k } });
-      else if (free >= 0) cu.push({ cat, dest: { cushion: free } });
+  // coups possibles (bulles jouables seulement) : vers un lit d'abord (ceux qui font éclater une bulle en tête),
+  // puis vers un coussin (d'abord les sortes déjà sur les coussins) ; doublons évidents retirés
+  function moves(M) {
+    const bed = [], cu = [], seen = new Set(), free = freeCushion(M), onCu = {};
+    for (const c of M.cushions) if (c) onCu[c.s] = (onCu[c.s] || 0) + 1;
+    for (const b of M.bubbles) {
+      if (!b.open) continue;
+      const left = b.stacks.reduce((n, st) => n + (st ? st.length : 0), 0);
+      for (const st of b.stacks) {
+        if (!st) continue;
+        const cat = st[0], k = bedFor(M, cat), sig = b.id + cat.s + '/' + (st[1] ? st[1].s : '');
+        if (seen.has(sig)) continue; seen.add(sig);
+        const pop = left === 1 ? 1 : 0;
+        if (k >= 0) bed.push({ cat, dest: { bed: k }, v: pop });
+        else if (free >= 0) cu.push({ cat, dest: { cushion: free }, v: (onCu[cat.s] || 0) * 2 + pop });
+      }
     }
+    bed.sort((a, b) => b.v - a.v); cu.sort((a, b) => b.v - a.v);
     return bed.concat(cu);
   }
-  const LIMIT = 60000, stats = { overflow: 0 };   // overflow : solveur arrêté à LIMIT (répond « faisable » par défaut)
-  function solvable(M, ctx = { failed: new Set(), nodes: 0 }) {
+  // recherche en profondeur + mémo des positions perdantes. Limite de nœuds : au-delà on répond « non »
+  // (prudent : le chat gigote plutôt que de risquer de bloquer la partie).
+  const LIMIT = S.solver, stats = { overflow: 0, calls: 0, maxNodes: 0 };
+  function search(M, ctx) {
     if (M.done === M.total) return true;
+    if (++ctx.nodes > LIMIT) { ctx.overflow = true; return false; }
     const k = key(M);
     if (ctx.failed.has(k)) return false;
-    if (++ctx.nodes > LIMIT) { if (!ctx.overflow) stats.overflow++; ctx.overflow = true; return true; }
-    for (const mv of moves(M)) { const N = clone(M); apply(N, mv.cat, mv.dest, null); if (solvable(N, ctx)) return true; }
+    for (const mv of moves(M)) { const N = clone(M); apply(N, mv.cat, mv.dest, null); if (search(N, ctx)) return true; if (ctx.overflow) return false; }
     ctx.failed.add(k);
     return false;
+  }
+  function solvable(M) {
+    const ctx = { failed: new Set(), nodes: 0, overflow: false }, ok = search(M, ctx);
+    stats.calls++; stats.maxNodes = Math.max(stats.maxNodes, ctx.nodes); if (ctx.overflow) stats.overflow++;
+    return ok;
   }
   const safe = (M, cat, dest) => { const N = clone(M); apply(N, cat, dest, null); return solvable(N); };
 
   /* ---------- règles du jeu ---------- */
   // tape (ou glisser) sur un chat : où va-t-il ? null = il gigote
   function route(M, cat, { cushionOk = true } = {}) {
-    const w = where(M, cat); if (!w || w.depth) return null;
+    const w = where(M, cat); if (!w || w.depth || (w.bubble && !w.bubble.open)) return null;
     const k = bedFor(M, cat); if (k >= 0) return { bed: k };
     if (w.cushion !== undefined || !cushionOk) return null;
     const i = freeCushion(M);
@@ -139,7 +254,7 @@ const Logic = (() => {
   }
   // mode facile : une tape sur une bulle (ou sur un de ses chats) envoie toujours un chat utile
   function easy(M, bubble, cat) {
-    const fr = bubble ? bubble.stacks.map(st => st[0]) : [];
+    const fr = bubble && bubble.open ? bubble.stacks.filter(Boolean).map(st => st[0]) : [];
     const list = cat ? [cat, ...fr.filter(c => c !== cat)] : fr;
     for (const c of list) { const k = bedFor(M, c); if (k >= 0) return { cat: c, dest: { bed: k } }; }
     const i = freeCushion(M);
@@ -149,66 +264,58 @@ const Logic = (() => {
   function play(M, cat, dest) { const ev = []; apply(M, cat, dest, ev); return ev; }
 
   /* ---------- coups de pouce ---------- */
-  // 🪄 un lit se remplit tout seul (coussins d'abord, puis chats visibles, puis cachés)
+  // 🪄 un lit se remplit tout seul (coussins d'abord, puis chats jouables, puis cachés, puis dans la brume)
   function fill(M) {
     const ks = M.slots.map((b, k) => k).filter(k => M.slots[k]).sort((a, b) => M.slots[b].cats.length - M.slots[a].cats.length);
-    let pick = null;
     for (const k of ks) {
-      const N = clone(M), list = plan(N, k);
-      if (!pick) pick = k;
-      list.forEach(c => apply(N, c, { bed: k }, null));
-      if (solvable(N)) { pick = k; break; }
+      const N = clone(M);
+      plan(N, k).forEach(c => apply(N, c, { bed: k }, null));
+      if (solvable(N)) { const ev = []; for (const c of plan(M, k)) apply(M, c, { bed: k }, ev); return ev; }
     }
-    if (pick === null) return null;
-    const ev = [];
-    for (const c of plan(M, pick)) apply(M, c, { bed: pick }, ev);
-    return ev;
+    return null;
   }
   function plan(M, k) {                 // les chats qui manquent au lit k, dans l'ordre où on les prend
-    const bed = M.slots[k], need = 3 - bed.cats.length, out = [];
-    for (const c of M.cushions) if (c && c.s === bed.s && out.length < need) out.push(c);
-    for (const b of M.bubbles) for (const st of b.stacks) if (st[0].s === bed.s && out.length < need) out.push(st[0]);
-    for (const b of M.bubbles) for (const st of b.stacks) if (st[1] && st[1].s === bed.s && !out.includes(st[1]) && out.length < need) out.push(st[1]);
+    const bed = M.slots[k], need = 3 - bed.cats.length, out = [], add = c => { if (c && c.s === bed.s && out.length < need && !out.includes(c)) out.push(c); };
+    M.cushions.forEach(add);
+    for (const open of [true, false]) for (const d of [0, 1]) for (const b of M.bubbles) if (b.open === open) for (const st of b.stacks) if (st) add(st[d]);
     return out;
   }
-  // 🧹 les chats des coussins retournent dans les bulles (une bulle qui a de la place, sinon une nouvelle)
+  // 🧹 les chats des coussins retournent dans les bulles jouables qui ont une place libre ; sinon une bulle neuve
+  // est versée en haut du tas
   function broom(M) {
     const cats = M.cushions.filter(Boolean);
     if (!cats.length) return null;
-    let best = null;
     for (let tries = 0; tries < 12; tries++) {
-      const N = clone(M), ev = [];
+      const N = clone(M), ev = [], rest = [];
       N.cushions = N.cushions.map(() => null);
       for (const c of shuffle(cats.slice())) {
-        let b = shuffle(N.bubbles.filter(x => x.stacks.length < S.maxPer))[0];
-        if (!b) {
-          const used = new Set(N.bubbles.map(x => x.cell));
-          const cell = [...Array(N.cells).keys()].find(i => !used.has(i));
-          if (cell !== undefined) { b = { id: N.nextId++, cell, stacks: [] }; N.bubbles.push(b); ev.push({ t: 'bubble', bubble: b }); }
-        }
-        if (b) { b.stacks.push([c]); ev.push({ t: 'back', cat: c, bubble: b }); }
-        else { const st = N.bubbles.flatMap(x => x.stacks).find(s => s.length === 1) || N.bubbles[0].stacks[0]; st.unshift(c);
-          ev.push({ t: 'back', cat: c, bubble: N.bubbles.find(x => x.stacks.includes(st)) }); }
+        const spots = [];
+        N.bubbles.forEach(b => { if (b.open) b.stacks.forEach((st, p) => { if (!st) spots.push([b, p]); }); });
+        if (!spots.length) { rest.push(c); continue; }
+        const [b, p] = spots[rnd(spots.length)]; b.stacks[p] = [c]; ev.push({ t: 'back', cat: c, bubble: b });
       }
-      best = { N, ev };
-      if (solvable(N)) break;
+      while (rest.length) {
+        const part = rest.splice(0, 3), b = { id: N.nextId++, n: part.length, stacks: part.map(c => [c]) };
+        pour(N, [b]); ev.push({ t: 'bubble', bubble: b });
+        part.forEach(c => ev.push({ t: 'back', cat: c, bubble: b }));
+      }
+      openUp(N, null);
+      if (solvable(N)) { Object.assign(M, N); return ev; }
     }
-    Object.assign(M, best.N);
-    return best.ev;
+    return null;
   }
-  // 🔀 on mélange les chats entre les bulles (mêmes formes de bulles)
+  // 🔀 on mélange les chats des bulles jouables (les bulles gardent leur forme ; la brume ne change pas)
   function mix(M) {
-    const cats = M.bubbles.flatMap(b => b.stacks.flat());
+    const sig = X => X.bubbles.map(b => b.stacks.map(st => st ? st.map(c => c.id).join('+') : '').join('/')).join('|');
+    const cats = M.bubbles.flatMap(b => b.open ? b.stacks.filter(Boolean).flat() : []);
     if (cats.length < 2) return null;
-    let best = null;
+    const s0 = sig(M);
     for (let tries = 0; tries < 20; tries++) {
       const N = clone(M), pool = shuffle(cats.slice());
-      N.bubbles.forEach(b => { b.stacks = b.stacks.map(st => st.map(() => pool.pop())); });
-      best = N;
-      if (solvable(N)) break;
+      N.bubbles.forEach(b => { if (b.open) b.stacks = b.stacks.map(st => st && st.map(() => pool.pop())); });
+      if (sig(N) !== s0 && solvable(N)) { Object.assign(M, N); return [{ t: 'mix' }]; }
     }
-    Object.assign(M, best);
-    return [{ t: 'mix' }];
+    return null;
   }
 
   /* ---------- tirage d'une partie ---------- */
@@ -220,34 +327,30 @@ const Logic = (() => {
     }
   }
   function deal(L) {
-    for (let attempt = 0; attempt < 200; attempt++) {
+    for (let attempt = 0; attempt < 300; attempt++) {
       const ns = range(L.sorts), sorts = pickSorts(ns), groups = L.cats / 3;
       const counts = sorts.map(() => 1);
       for (let g = ns; g < groups; g++) counts[rnd(ns)]++;
       let id = 0;
       const cats = shuffle(sorts.flatMap((s, i) => Array.from({ length: counts[i] * 3 }, () => ({ id: 'c' + id++, s }))));
-      const nh = range(L.hidden), hidden = cats.slice(0, nh), front = cats.slice(nh);
-      const nb = range(L.bubbles);
-      const sizes = Array(nb).fill(L.per[0]);
-      let rest = front.length - nb * L.per[0];
-      if (rest < 0) continue;
-      while (rest > 0) { const open = sizes.map((v, i) => i).filter(i => sizes[i] < L.per[1]); if (!open.length) break; sizes[open[rnd(open.length)]]++; rest--; }
-      if (rest) continue;
-      const cells = shuffle([...Array(L.cells).keys()]);
-      const bubbles = sizes.map((n, i) => ({ id: 'b' + i, cell: cells[i], stacks: front.splice(0, n).map(c => [c]) }));
-      const stacks = shuffle(bubbles.flatMap(b => b.stacks));
+      const nh = range(L.hidden), hidden = cats.slice(0, nh), front = cats.slice(nh), sizes = [];
+      for (let left = front.length; left > 0;) { const n = Math.min(left, range(L.per)); sizes.push(n); left -= n; }
+      const list = sizes.map((n, i) => ({ id: i + 1, n, stacks: front.splice(0, n).map(c => [c]) }));
+      const stacks = shuffle(list.flatMap(b => b.stacks));
+      if (nh > stacks.length) continue;
       hidden.forEach((c, i) => stacks[i].push(c));
-      const M = { order: sorts, total: L.cats, done: 0, nextId: 1, cells: L.cells, bubbles,
+      const M = { order: sorts, total: L.cats, done: 0, nextId: list.length + 1, bubbles: [],
         cushions: Array(S.cushions).fill(null), slots: Array(L.beds).fill(null) };
-      const ev = [];
-      for (let k = 0; k < L.beds; k++) newBed(M, k, ev);
-      // un lit au moins doit avoir un chat visible, et la partie doit être faisable
+      pour(M, list); openUp(M, null);
+      if (M.bubbles.filter(b => b.open).length < 3) continue;
+      for (let k = 0; k < L.beds; k++) newBed(M, k, null);
+      // un lit au moins doit avoir un chat jouable, et la partie doit être faisable
       if (!moves(M).some(m => m.dest.bed !== undefined) || !solvable(M)) continue;
       return M;
     }
     throw new Error('tirage impossible');
   }
 
-  return { stats, deal, route, hint, easy, play, fill, broom, mix, solvable, moves, fronts, bedFor, where, clone, pickBedSort };
+  return { stats, deal, route, hint, easy, play, fill, broom, mix, solvable, moves, fronts, bedFor, where, clone, pickBedSort, R };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;
