@@ -16,15 +16,16 @@
  *   done, total : chats rangés / à ranger ; order : sortes de la partie (départage fixe)
  * chat = { id, s }.
  *
- * Pas d'échec : un chat ne va sur un coussin que si le solveur trouve encore une fin de partie ; sinon il gigote.
- * Un chat qui a son lit y va toujours. Chaque coup renvoie une liste d'événements (bed, cushion, reveal, pop,
+ * Pas d'échec : un chat ne va quelque part (coussin, et même son lit) que si le solveur trouve encore une fin de
+ * partie ; sinon il gigote. Un chat qui a son lit y va presque toujours (voir route : l'ordre des éboulements compte). Chaque coup renvoie une liste d'événements (bed, cushion, reveal, pop,
  * fall, unveil, full, newbed, jump, back, bubble, win) que game.js anime dans l'ordre.
  */
 const Logic = (() => {
   const C = typeof CHATS !== 'undefined' ? CHATS : require('./content.js').CHATS;
   const S = typeof SETTINGS !== 'undefined' ? SETTINGS : require('./content.js').SETTINGS;
   const P = S.pile;
-  const rnd = n => Math.floor(Math.random() * n);
+  let random = Math.random;                         // aléa : Math.random, ou un générateur à graine (tests : Logic.setRandom)
+  const rnd = n => Math.floor(random() * n);
   const range = ([a, b]) => a + rnd(b - a + 1);
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
@@ -52,7 +53,9 @@ const Logic = (() => {
         if (rho < 1e-12 || Math.abs(c) > rho) continue;
         const phi = Math.atan2(a, ddy), al = Math.acos(c / rho);
         for (const t0 of [phi - al, phi + al]) for (const t of [t0 - 2 * Math.PI, t0, t0 + 2 * Math.PI]) {
-          if (t < th0 - 1e-9 || t > best) continue;
+          // un contact au point de départ (voisine déjà touchée) peut tomber un poil « avant » th0 par arrondi :
+          // tolérance d'angle 1e-6, sinon la bulle roulerait à travers sa voisine
+          if (t < th0 - 1e-6 || t > best) continue;
           if (a * Math.cos(t) - ddy * Math.sin(t) >= 0) continue;      // on s'en éloigne : pas un choc
           best = Math.max(t, th0); kind = 'disc'; hit = o;
         }
@@ -87,7 +90,7 @@ const Logic = (() => {
     b.sup = obs.filter(o => o.y < y + r / 2 && Math.hypot(o.x - x, o.y - y) <= r + R(o) + 1e-5).map(o => o.id);
   }
   function pour(M, list) {                 // verse des bulles par le haut, à des places au hasard
-    for (const b of list) { const r = R(b); b.x = r + Math.random() * (P.w - 2 * r); b.y = Infinity; b.open = false; fall(b, M.bubbles, null); M.bubbles.push(b); }
+    for (const b of list) { const r = R(b); b.x = r + random() * (P.w - 2 * r); b.y = Infinity; b.open = false; fall(b, M.bubbles, null); M.bubbles.push(b); }
   }
   // une bulle a éclaté : celles qu'elle soutenait (et ainsi de suite) retombent, de bas en haut. Les autres bulles
   // restent des obstacles là où elles sont ; on refait des passes tant que quelque chose bouge (une bulle bloquée
@@ -239,24 +242,27 @@ const Logic = (() => {
   const safe = (M, cat, dest) => { const N = clone(M); apply(N, cat, dest, null); return solvable(N); };
 
   /* ---------- règles du jeu ---------- */
-  // tape (ou glisser) sur un chat : où va-t-il ? null = il gigote
+  // tape (ou glisser) sur un chat : où va-t-il ? null = il gigote.
+  // Même vers son lit, le coup est vérifié : la bulle qui éclate fait ébouler le tas, et la forme du tas dépend de
+  // l'ORDRE des éclatements (un autre chat de la même sorte, pris ailleurs, ne donne pas le même tas). Rarement
+  // (≈ 1 coup sur 100 000), ranger CE chat-là maintenant rendrait la partie impossible : il gigote, l'aide montre un autre coup.
   function route(M, cat, { cushionOk = true } = {}) {
     const w = where(M, cat); if (!w || w.depth || (w.bubble && !w.bubble.open)) return null;
-    const k = bedFor(M, cat); if (k >= 0) return { bed: k };
+    const k = bedFor(M, cat); if (k >= 0) return safe(M, cat, { bed: k }) ? { bed: k } : null;
     if (w.cushion !== undefined || !cushionOk) return null;
     const i = freeCushion(M);
     return i >= 0 && safe(M, cat, { cushion: i }) ? { cushion: i } : null;
   }
-  // aide : un chat qui a son lit (sinon un chat qu'on peut mettre de côté sans se bloquer)
+  // aide : un chat qui a son lit (sinon un chat qu'on peut mettre de côté), toujours sans se bloquer
   function hint(M) {
-    for (const mv of moves(M)) if (mv.dest.bed !== undefined || safe(M, mv.cat, mv.dest)) return mv;
+    for (const mv of moves(M)) if (safe(M, mv.cat, mv.dest)) return mv;
     return null;
   }
   // mode facile : une tape sur une bulle (ou sur un de ses chats) envoie toujours un chat utile
   function easy(M, bubble, cat) {
     const fr = bubble && bubble.open ? bubble.stacks.filter(Boolean).map(st => st[0]) : [];
     const list = cat ? [cat, ...fr.filter(c => c !== cat)] : fr;
-    for (const c of list) { const k = bedFor(M, c); if (k >= 0) return { cat: c, dest: { bed: k } }; }
+    for (const c of list) { const k = bedFor(M, c); if (k >= 0 && safe(M, c, { bed: k })) return { cat: c, dest: { bed: k } }; }
     const i = freeCushion(M);
     if (i >= 0) for (const c of list) if (safe(M, c, { cushion: i })) return { cat: c, dest: { cushion: i } };
     const h = hint(M); return h && { cat: h.cat, dest: h.dest };
@@ -351,6 +357,14 @@ const Logic = (() => {
     throw new Error('tirage impossible');
   }
 
-  return { stats, deal, route, hint, easy, play, fill, broom, mix, solvable, moves, fronts, bedFor, where, clone, pickBedSort, R };
+  // générateur à graine (mulberry32) pour rejouer une partie à l'identique ; sans argument : retour à Math.random
+  function setRandom(seed) {
+    if (seed === undefined) { random = Math.random; return random; }
+    let a = seed >>> 0;
+    random = () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    return random;
+  }
+
+  return { stats, setRandom, deal, route, hint, easy, play, fill, broom, mix, solvable, moves, fronts, bedFor, where, clone, pickBedSort, R };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;

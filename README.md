@@ -14,7 +14,7 @@ Un jeu de Théa (3 ans, tablette) : des chats flottent dans de grosses bulles ir
 - Au niveau ●●●, des chats sont **cachés** au fond de certaines bulles : on ne voit que leur silhouette jusqu'à ce que celui de devant parte.
 - **Le niveau est gagné quand tout le tas est vidé** (tous les chats rangés).
 - **Lit plein** : il brille, des cœurs, ronron, il s'en va et un nouveau lit arrive (de préférence pour les chats qui attendent sur les coussins, qui y sautent tout seuls).
-- **Jamais bloqué** : si mettre un chat sur un coussin risquait de bloquer la partie (ou si les coussins sont pleins), il gigote et reste dans sa bulle, et l'aide montre un chat qui a un lit. Vérifié par un test sur des centaines de parties jouées au hasard.
+- **Jamais bloqué** : si un coup risquait de bloquer la partie (chat mis sur un coussin, coussins pleins, ou très rarement chat rangé dans son lit au mauvais moment, car l'éboulement du tas dépend de l'ordre), le chat gigote et reste dans sa bulle, et l'aide montre un coup sûr. Vérifié par un test sur des centaines de parties jouées au hasard.
 - **Aide** : après 10 s sans rien faire, un chat qui a son lit pulse (et l'étiquette de son lit).
 - **Coups de pouce** (illimités, dans la barre, jamais sur le jeu) : 🪄 un lit se remplit tout seul (en allant chercher, s'il le faut, des chats dans la brume) ; 🧹 les chats des coussins retournent dans les places libres des bulles jouables (sinon dans une bulle neuve versée en haut du tas) ; 🔀 on mélange les chats des bulles **jouables** (ce qu'elle voit ; la brume ne change pas). Chaque coup de pouce choisit un résultat dont le solveur trouve la fin ; sinon le bouton gigote.
 - **Mode facile** 🐣 : chaque tape sur une bulle (ou sur un chat) envoie un chat utile.

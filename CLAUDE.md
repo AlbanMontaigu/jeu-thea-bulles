@@ -15,7 +15,7 @@ Pas encore en ligne (app Coolify, sous-domaine `bulles.montaigu.org` et entrée 
 
 ## Règles du moteur
 
-- **Jamais bloqué** : un chat sans lit ne va sur un coussin que si le solveur trouve une fin de partie (il connaît tout le tas, y compris la brume, et rejoue les éboulements à l'identique) ; sinon il gigote et l'aide montre un coup. Un chat qui a son lit y va toujours (vérifié sans faute sur des centaines de parties). Le tirage est vérifié faisable. Les coups de pouce choisissent un résultat faisable, sinon le bouton gigote.
+- **Jamais bloqué** : **tout** coup (coussin, et même vers son lit) n'est joué que si le solveur trouve encore une fin de partie (il connaît tout le tas, y compris la brume, et rejoue les éboulements à l'identique) ; sinon le chat gigote et l'aide montre un coup sûr. Même un chat qui a son lit est vérifié : la forme du tas dépend de l'ordre des éclatements, et (≈ 1 coup sur 100 000) ranger ce chat-là maintenant rendait la partie impossible. Le tirage est vérifié faisable. Les coups de pouce choisissent un résultat faisable, sinon le bouton gigote.
 - **Le tas est déterministe** : position d'une bulle = fonction de l'histoire des éclatements, calculée dans logic.js seulement ; game.js ne fait qu'animer (`fall` porte le chemin). Une bulle ne remonte jamais, ne chevauche jamais, reste posée (contrôlé par `logic-check`). Une bulle garde sa taille (`n` places) jusqu'à éclater.
 - Le modèle change tout de suite, l'écran suit : `run` calcule les délais (`readyAt` d'un lit, `slotFree` d'une place, fin de chute avant `unveil`). Anti-collision des coups de pouce : `state.busyUntil`.
 - Tailles : chat = `state.s` ≥ 12 vmin = unité du tas ; il faut que `pile.w` × s tienne en largeur et (`pile.open` + 1,25 + 0,4) × s en hauteur (portrait : 100 vmin de large ; paysage : coussins à droite pour laisser ≈ 80 vmin au tas). Écart entre bulles `pile.gap` ≥ 2 × flottement (≤ 0,7 vmin).
@@ -25,7 +25,7 @@ Pas encore en ligne (app Coolify, sous-domaine `bulles.montaigu.org` et entrée 
 
 ## Tester (obligatoire avant mise en ligne)
 
-- `node tools/logic-check.js 2>&1 | tail -6` : **preuve « jamais bloqué »** + tas cohérent après chaque coup, 300 parties au hasard par niveau (tapes au hasard + coups de pouce), en Node, ≈ 2 s. `--levels 3`, `--games 50`, `--boost 0`.
+- `node tools/logic-check.js 2>&1 | tail -6` : **preuve « jamais bloqué »** + tas cohérent après chaque coup, 300 parties au hasard par niveau (tapes au hasard + coups de pouce) + parties de non-régression (`REGRESS`), en Node, ≈ 10 s. `--levels 3`, `--games 50`, `--boost 0`, `--seed 2`. Aléa à graine (`Logic.setRandom`, mulberry32 ; le jeu garde `Math.random`) : chaque FAIL donne la commande pour rejouer la partie (`--seed s --levels n --game g`) ; une partie fautive corrigée → l'ajouter à `REGRESS`.
 - `node tools/play-check.js 2>&1 | tail -20` : au doigt dans Chrome (≈ 3 min). `--only layout|play|pile|wrong|easy|boost|menu|hint` (6 tailles d'écran pour `layout` ; `pile` = éboulement à sa place + dévoilement), `--size 1280x800`.
 - `node tools/shot.js /tmp/bulles-shots [taille:niveau:mode]` : captures (mode `start|mid|end`, niveau 0 = accueil).
 - Dans un `page.evaluate`, ne jamais renvoyer un objet GSAP (ex. `timeScale(…)` renvoie la timeline : sérialisation sans fin) → entourer d'accolades.
