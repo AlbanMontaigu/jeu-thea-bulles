@@ -1,5 +1,6 @@
 // Captures pour regarder le jeu : node tools/shot.js [DOSSIER] [taille:niveau:mode …]
 //   niveau 0 = accueil ; mode : start (départ) | mid (en cours : chats sortis, lit entamé, coussins) | end (fin)
+//   | stuck (bloqué, le coup de pouce qui sauve pulse) | lose (perdu : écran du dodo)
 // Dépendance : playwright-core + Chrome (partagés dans ~/thea-jeux/node_modules). Dernière ligne : VERDICT: OK|FAIL
 const path = require('path'), fs = require('fs'), http = require('http');
 const { chromium } = require('playwright-core');
@@ -44,6 +45,28 @@ const srv = http.createServer((req, res) => {
         }
       }, mode);
       await pg.waitForTimeout(mode === 'end' ? 1200 : 500);
+    }
+    if (mode === 'lose' || mode === 'stuck') {
+      // une suite de coups au hasard (coussins de préférence) qui mène à la défaite, cherchée sur une copie puis jouée
+      const r = await pg.evaluate(mode => { const { state, Logic, run, start } = __bulles;
+        for (let deal = 0; deal < 12; deal++) {
+          if (deal) start(state.level);
+          if (mode === 'lose') state.left = { fill: 0, broom: 0, mix: 0 };
+          for (let k = 0; k < 40; k++) {
+            const N = Logic.clone(state.M), line = []; let r = null;
+            for (let i = 0; i < 300 && !r; i++) {
+              const lg = Logic.legal(N), cu = lg.filter(m => m.dest.cushion !== undefined);
+              const mv = cu.length && Math.random() < .85 ? cu[Math.floor(Math.random() * cu.length)] : lg[Math.floor(Math.random() * lg.length)];
+              const ev = Logic.play(N, mv.cat, mv.dest); line.push(mv);
+              r = ev.some(e => e.t === 'win') ? 'win' : ev.some(e => e.t === 'lose') ? 'lose' : null;
+            }
+            if (r === 'lose') { for (const mv of line) run(Logic.play(state.M, mv.cat, mv.dest)); return 'ok'; }
+          }
+        }
+        return 'aucune défaite trouvée'; }, mode);
+      if (r !== 'ok') { errors++; console.log(w + ' : ' + r); }
+      await pg.waitForFunction(mode => mode === 'lose' ? __bulles.state.screen === 'lose' : __bulles.state.stuck, mode, { timeout: 15000 });
+      await pg.waitForTimeout(mode === 'lose' ? 1500 : 700);
     }
     await pg.evaluate(() => { gsap.globalTimeline.timeScale(1); });
     const f = path.join(OUT, `${size}-n${n}-${mode}.png`);

@@ -11,6 +11,8 @@ const state = {
   s: 50, ox: 0, oy: 0,                  // taille d'un chat (px) = unité du tas ; bord gauche et sol du bocal dans #field
   cats: new Map(), bubbles: new Map(), beds: new Map(),  // vues : id → élément(s)
   slotFree: [], busyUntil: 0, hintT: null, won: false,
+  over: false, stuck: false,             // partie perdue (écran du dodo) ; bloquée mais un coup de pouce peut sauver
+  left: {},                              // coups de pouce restants : { fill, broom, mix }
 };
 const T = () => gsap.globalTimeline.time();
 const rnd = n => Math.floor(Math.random() * n);
@@ -241,9 +243,34 @@ function run(ev) {
       makeBed(e.bed, e.k, Math.max(now, state.slotFree[e.k] || 0));
     } else if (e.t === 'win') {
       state.won = true; armHint(); later(end - now + .3, fete);
+    } else if (e.t === 'lose') {
+      later(end - now + .4, blocked);
     }
   }
   state.busyUntil = Math.max(state.busyUntil, end);
+  cushionWarn();
+}
+// le dernier coussin libre clignote doucement (signal discret : bientôt plus de place)
+function cushionWarn() {
+  const M = state.M, free = M ? M.cushions.map((c, i) => (c ? -1 : i)).filter(i => i >= 0) : [];
+  [...cushionsEl.children].forEach((el, i) => el.classList.toggle('last', free.length === 1 && free[0] === i));
+}
+// plus aucun coup : si un coup de pouce qui reste peut débloquer, ses boutons pulsent (sauvetage) ; sinon, le dodo
+function blocked() {
+  if (state.screen !== 'play' || state.won || !Logic.stuck(state.M)) return;
+  const can = Logic.rescue(state.M, state.left);
+  state.stuck = can.length > 0;
+  if (state.stuck) { boostButtons(can); armHint(); return; }
+  state.over = true; aide.stop(); boostButtons([]);
+  later(.6, dodo);
+}
+// boutons des coups de pouce : éteints quand il n'en reste plus ; ceux de la liste « sauve » pulsent
+function boostButtons(save) {
+  for (const k of ['fill', 'broom', 'mix']) {
+    const b = $('#b-' + k);
+    b.classList.toggle('spent', !(state.left[k] > 0));
+    b.classList.toggle('rescue', !!save && save.includes(k));
+  }
 }
 function popBubble(id) {
   const a = state.bubbles.get(id); if (!a) return;
@@ -319,9 +346,10 @@ function act(cat, dest) { armHint(); run(Logic.play(state.M, cat, dest)); }
 function wiggle(el) {
   gsap.fromTo(el, { rotation: 0 }, { keyframes: { rotation: [0, -12, 12, -8, 8, 0] }, duration: .45, ease: 'none' });
 }
-function refuse(el) { wiggle(el); armHint(); aide.nudge(); }   // l'aide ne vient jamais seule : seul le bouton 👆 bouge
+// l'aide ne vient jamais seule : seul le bouton 👆 bouge ; partie bloquée : les coups de pouce qui sauvent pulsent déjà
+function refuse(el) { wiggle(el); armHint(); if (state.stuck) gsap.fromTo('.round.rescue', { scale: 1 }, { scale: 1.25, duration: .2, yoyo: true, repeat: 1 }); else aide.nudge(); }
 function tapCat(cat) {
-  if (state.screen !== 'play') return;
+  if (state.screen !== 'play' || state.over) return;
   const M = state.M, el = catView(cat), w = Logic.where(M, cat);
   if (!w || w.depth) return;
   if (Mode.easy && w.bubble) { const mv = Logic.easy(M, w.bubble, cat); return mv ? act(mv.cat, mv.dest) : refuse(el); }
@@ -329,7 +357,7 @@ function tapCat(cat) {
   d ? act(cat, d) : refuse(el);
 }
 function tapBubble(id) {
-  if (state.screen !== 'play') return;
+  if (state.screen !== 'play' || state.over) return;
   const b = state.M.bubbles.find(x => x.id === id), a = state.bubbles.get(id); if (!b || !b.open) return;
   gsap.fromTo(a.querySelector('.skin'), { scale: .94 }, { scale: 1, duration: .3, ease: 'back.out(3)' });
   if (!Mode.easy) return armHint();
@@ -359,9 +387,11 @@ function dropCat(cat, px, py) {
 const aide = window.TheaKit && TheaKit.help ? TheaKit.help({ into: $('.side .boost'), idle: SETTINGS.hint, onAsk: () => hint() })
   : { arm() {}, stop() {}, nudge() {} };
 aide.button && $('.side .boost').prepend(aide.button);
-function armHint() { if (state.hintT) state.hintT.kill(); state.hintT = null; if (state.screen === 'play' && !state.won) aide.arm(); else aide.stop(); }
+function armHint() { if (state.hintT) state.hintT.kill(); state.hintT = null; if (state.screen === 'play' && !state.won && !state.over) aide.arm(); else aide.stop(); }
+// l'aide suit le solveur : un coup qui garde la partie gagnable (s'il en reste un). Bloquée : les coups de pouce qui sauvent.
 function hint() {
-  if (state.screen !== 'play' || state.won) return;
+  if (state.screen !== 'play' || state.won || state.over) return;
+  if (state.stuck) return gsap.fromTo('.round.rescue', { scale: 1 }, { scale: 1.3, duration: .35, yoyo: true, repeat: 3, ease: 'sine.inOut' });
   const mv = Logic.hint(state.M);
   if (state.hintT) state.hintT.kill(); state.hintT = later(4.6, hint);   // l'aide demandée reste jusqu'au prochain geste
   if (!mv) return;
@@ -372,29 +402,35 @@ function hint() {
 }
 
 /* ---------- coups de pouce ---------- */
+// chaque coup de pouce sert SETTINGS.boosts fois par partie (sinon on ne pourrait jamais perdre)
 function boost(kind, btn) {
-  if (state.screen !== 'play' || state.won) return;
+  if (state.screen !== 'play' || state.won || state.over) return;
   gsap.fromTo(btn, { scale: .85 }, { scale: 1, duration: .3, ease: 'back.out(3)' });
-  if (T() < state.busyUntil) return wiggle(btn);
+  if (T() < state.busyUntil || !(state.left[kind] > 0)) return wiggle(btn);
   const M = state.M;
-  if (kind === 'fill') { const ev = Logic.fill(M); if (!ev) return wiggle(btn); armHint(); return run(ev); }
+  if (kind === 'fill') { const ev = Logic.fill(M); if (!ev) return wiggle(btn); used(kind); armHint(); if (Logic.stuck(M)) ev.push({ t: 'lose' }); return run(ev); }
   // vider / mélanger : les chats changent de place → Flip
   const els = [...state.cats.values()].filter(el => !el.closest('.bed'));
   const fs = Flip.getState(els, { props: 'opacity' });
   const ev = kind === 'broom' ? Logic.broom(M) : Logic.mix(M);
   if (!ev) return wiggle(btn);
+  used(kind);
   for (const [id, a] of state.bubbles) if (!M.bubbles.some(b => b.id === id)) { a.remove(); state.bubbles.delete(id); }
   M.bubbles.forEach(b => placeBubble(b, false));
   sound('hop'); armHint();
   Flip.from(fs, { duration: .7, ease: 'power2.inOut', absolute: true, stagger: .03 });
-  state.busyUntil = T() + .9;
+  state.busyUntil = T() + .9; cushionWarn();
+  if (Logic.stuck(M)) later(1, blocked);
+}
+function used(kind) {
+  state.left[kind]--; state.stuck = false; boostButtons([]);
 }
 
 /* ---------- écrans ---------- */
-function setScreen(s) { state.screen = s; document.body.dataset.screen = s; $('#menu').classList.toggle('hidden', s !== 'menu'); $('#end').classList.toggle('hidden', s !== 'end'); }
+function setScreen(s) { state.screen = s; document.body.dataset.screen = s; for (const k of ['menu', 'end', 'lose']) $('#' + k).classList.toggle('hidden', s !== k); }
 function levelCards(box, small) {
   box.innerHTML = '';
-  [['roux', 1], ['siamois', 2], ['noir', 3]].forEach(([c, n]) => {
+  [['dino', 1], ['licorne', 2], ['magicien', 3]].forEach(([c, n]) => {
     const b = document.createElement('button'); b.className = 'level'; b.dataset.n = n; b.setAttribute('aria-label', 'Niveau ' + n);
     b.innerHTML = `<div class="ball"><div class="skin"></div><img src="art/chats/${c}.webp" alt=""><div class="gloss"></div><i class="spark">${ART.star()}</i><i class="spark">${ART.star()}</i></div><div class="dots">${'<i></i>'.repeat(n)}</div>`;
     b.onclick = () => { gsap.fromTo(b, { scale: .9 }, { scale: 1, duration: .3, ease: 'back.out(3)' }); start(n); };
@@ -403,7 +439,8 @@ function levelCards(box, small) {
   });
 }
 function reset() {
-  clearScope(); state.won = false; state.busyUntil = 0; state.slotFree = []; aide.stop();
+  clearScope(); state.won = state.over = state.stuck = false; state.busyUntil = 0; state.slotFree = []; aide.stop();
+  state.left = { fill: SETTINGS.boosts, broom: SETTINGS.boosts, mix: SETTINGS.boosts }; boostButtons([]);
   field.innerHTML = ''; bedsEl.innerHTML = ''; cushionsEl.innerHTML = '';
   state.cats.forEach(el => el._drag && el._drag.kill());
   state.cats.clear(); state.bubbles.clear(); state.beds.clear();
@@ -428,6 +465,18 @@ function start(n) {
   });
   armHint();
 }
+// perdu (aucun coup, aucun sauvetage) : pas de punition. Le tas s'efface doucement, un chaton s'endort sur son
+// coussin, ronron tout bas, et un gros ▶️ relance une partie neuve du même niveau.
+function dodo() {
+  if (state.screen !== 'play') return;
+  if (SND) { const id = SND.ronron.play(); SND.ronron.volume(.35, id); }
+  gsap.to('.field, .beds, .cushions', { opacity: 0, duration: .8, ease: 'sine.in', onComplete: () => {
+    gsap.set('.field, .beds, .cushions', { clearProps: 'opacity' });
+    setScreen('lose');
+    gsap.from('#lose .dodo', { scale: .4, opacity: 0, duration: .7, ease: 'back.out(1.6)' });
+    gsap.from('#retry', { scale: 0, duration: .5, delay: .5, ease: 'back.out(2)' });
+  } });
+}
 function fete() {
   sound('fete');
   const burst = (x, a) => window.confetti && confetti({ particleCount: 90, spread: 75, angle: a, origin: { x, y: 0.75 }, disableForReducedMotion: false });
@@ -446,7 +495,10 @@ function fete() {
 })();
 $('#again').innerHTML = ART.play();
 $('#again').onclick = () => start(state.level);
-levelCards($('#menu .levels')); levelCards($('#end .levels'), true);
+$('#retry').innerHTML = ART.play();
+$('#retry').onclick = () => start(state.level);          // partie neuve, même niveau (comme ▶️ de la fin)
+gsap.to('#lose .dodo img', { y: -1.5 * vm(), duration: 2.4, yoyo: true, repeat: -1, ease: 'sine.inOut' });
+levelCards($('#menu .levels')); levelCards($('#end .levels'), true); levelCards($('#lose .levels'), true);
 $('#b-fill').onclick = e => boost('fill', e.currentTarget);
 $('#b-broom').onclick = e => boost('broom', e.currentTarget);
 $('#b-mix').onclick = e => boost('mix', e.currentTarget);

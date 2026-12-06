@@ -16,9 +16,11 @@
  *   done, total : chats rangés / à ranger ; order : sortes de la partie (départage fixe)
  * chat = { id, s }.
  *
- * Pas d'échec : un chat ne va quelque part (coussin, et même son lit) que si le solveur trouve encore une fin de
- * partie ; sinon il gigote. Un chat qui a son lit y va presque toujours (voir route : l'ordre des éboulements compte). Chaque coup renvoie une liste d'événements (bed, cushion, reveal, pop,
- * fall, unveil, full, newbed, jump, back, bubble, win) que game.js anime dans l'ordre.
+ * Départ toujours gagnable, on peut perdre : le tirage est vérifié par le solveur, puis tout coup légal est joué
+ * (vers son lit s'il est là, sinon sur un coussin libre). Mal choisir peut remplir les coussins : quand plus aucun
+ * coup n'est possible (stuck), le coup renvoie `lose`. L'aide (hint) suit le solveur : elle montre un coup qui
+ * garde la partie gagnable tant qu'il en existe un. Chaque coup renvoie une liste d'événements (bed, cushion,
+ * reveal, pop, fall, unveil, full, newbed, jump, back, bubble, win, lose) que game.js anime dans l'ordre.
  */
 const Logic = (() => {
   const C = typeof CHATS !== 'undefined' ? CHATS : require('./content.js').CHATS;
@@ -224,61 +226,90 @@ const Logic = (() => {
   }
   // recherche en profondeur + mémo des positions perdantes. Limite de nœuds : au-delà on répond « non »
   // (prudent : le chat gigote plutôt que de risquer de bloquer la partie).
-  const LIMIT = S.solver, stats = { overflow: 0, calls: 0, maxNodes: 0 };
+  const stats = { overflow: 0, calls: 0, maxNodes: 0 };
   function search(M, ctx) {
     if (M.done === M.total) return true;
-    if (++ctx.nodes > LIMIT) { ctx.overflow = true; return false; }
+    if (++ctx.nodes > ctx.limit) { ctx.overflow = true; return false; }
     const k = key(M);
     if (ctx.failed.has(k)) return false;
-    for (const mv of moves(M)) { const N = clone(M); apply(N, mv.cat, mv.dest, null); if (search(N, ctx)) return true; if (ctx.overflow) return false; }
+    for (const mv of moves(M)) {
+      const N = clone(M); apply(N, mv.cat, mv.dest, null);
+      if (search(N, ctx)) { ctx.path.push(mv); return true; }
+      if (ctx.overflow) return false;
+    }
     ctx.failed.add(k);
     return false;
   }
-  function solvable(M) {
-    const ctx = { failed: new Set(), nodes: 0, overflow: false }, ok = search(M, ctx);
+  // { ok, move : premier coup d'une fin de partie trouvée } ; limit = nœuds au plus (au-delà : ok = false, prudent)
+  function solve(M, limit = S.solver) {
+    const ctx = { failed: new Set(), nodes: 0, overflow: false, limit, path: [] }, ok = search(M, ctx);
     stats.calls++; stats.maxNodes = Math.max(stats.maxNodes, ctx.nodes); if (ctx.overflow) stats.overflow++;
-    return ok;
+    return { ok, move: ok ? ctx.path[ctx.path.length - 1] || null : null };
   }
-  const safe = (M, cat, dest) => { const N = clone(M); apply(N, cat, dest, null); return solvable(N); };
+  const solvable = (M, limit) => solve(M, limit).ok;
+  const safe = (M, cat, dest, limit) => { const N = clone(M); apply(N, cat, dest, null); return solvable(N, limit); };
 
   /* ---------- règles du jeu ---------- */
-  // tape (ou glisser) sur un chat : où va-t-il ? null = il gigote.
-  // Même vers son lit, le coup est vérifié : la bulle qui éclate fait ébouler le tas, et la forme du tas dépend de
-  // l'ORDRE des éclatements (un autre chat de la même sorte, pris ailleurs, ne donne pas le même tas). Rarement
-  // (≈ 1 coup sur 100 000), ranger CE chat-là maintenant rendrait la partie impossible : il gigote, l'aide montre un autre coup.
-  function route(M, cat, { cushionOk = true } = {}) {
+  // tape (ou glisser) sur un chat : où va-t-il ? Son lit s'il est là, sinon un coussin libre. null = aucun (il gigote).
+  // Aucun coup légal n'est refusé : c'est à l'enfant de bien choisir (l'aide montre un bon coup).
+  function route(M, cat) {
     const w = where(M, cat); if (!w || w.depth || (w.bubble && !w.bubble.open)) return null;
-    const k = bedFor(M, cat); if (k >= 0) return safe(M, cat, { bed: k }) ? { bed: k } : null;
-    if (w.cushion !== undefined || !cushionOk) return null;
+    const k = bedFor(M, cat); if (k >= 0) return { bed: k };
+    if (w.cushion !== undefined) return null;
     const i = freeCushion(M);
-    return i >= 0 && safe(M, cat, { cushion: i }) ? { cushion: i } : null;
+    return i >= 0 ? { cushion: i } : null;
   }
-  // aide : un chat qui a son lit (sinon un chat qu'on peut mettre de côté), toujours sans se bloquer
+  // tous les coups légaux (sans doublon retiré) : chats jouables vers leur lit ou un coussin, chats des coussins vers leur lit
+  function legal(M) {
+    const out = [];
+    for (const c of fronts(M)) { const d = route(M, c); if (d) out.push({ cat: c, dest: d }); }
+    for (const c of M.cushions) if (c) { const k = bedFor(M, c); if (k >= 0) out.push({ cat: c, dest: { bed: k } }); }
+    return out;
+  }
+  // perdu : la partie n'est pas finie et plus aucun coup n'est possible (coussins pleins, aucun chat jouable n'a son lit)
+  const stuck = M => M.done < M.total && !legal(M).length;
+  // aide : le premier coup d'une fin de partie trouvée par le solveur. Partie devenue impossible : un chat qui a
+  // son lit, sinon le premier coup légal (le jeu propose alors les coups de pouce).
   function hint(M) {
-    for (const mv of moves(M)) if (safe(M, mv.cat, mv.dest)) return mv;
-    return null;
+    const r = solve(M);
+    if (r.ok && r.move) return { ...r.move, good: true };
+    const mv = moves(M)[0] || legal(M)[0];
+    return mv ? { cat: mv.cat, dest: mv.dest, good: false } : null;
   }
   // mode facile : une tape sur une bulle (ou sur un de ses chats) envoie toujours un chat utile
   function easy(M, bubble, cat) {
     const fr = bubble && bubble.open ? bubble.stacks.filter(Boolean).map(st => st[0]) : [];
     const list = cat ? [cat, ...fr.filter(c => c !== cat)] : fr;
-    for (const c of list) { const k = bedFor(M, c); if (k >= 0 && safe(M, c, { bed: k })) return { cat: c, dest: { bed: k } }; }
+    const ok = solvable(M), pass = (c, d) => !ok || safe(M, c, d);   // partie déjà impossible : un coup légal suffit
+    for (const c of list) { const k = bedFor(M, c); if (k >= 0 && pass(c, { bed: k })) return { cat: c, dest: { bed: k } }; }
     const i = freeCushion(M);
-    if (i >= 0) for (const c of list) if (safe(M, c, { cushion: i })) return { cat: c, dest: { cushion: i } };
+    if (i >= 0) for (const c of list) if (pass(c, { cushion: i })) return { cat: c, dest: { cushion: i } };
     const h = hint(M); return h && { cat: h.cat, dest: h.dest };
   }
-  function play(M, cat, dest) { const ev = []; apply(M, cat, dest, ev); return ev; }
+  // joue un coup ; si ensuite plus rien n'est possible, l'événement `lose` termine la liste
+  function play(M, cat, dest) { const ev = []; apply(M, cat, dest, ev); if (stuck(M)) ev.push({ t: 'lose' }); return ev; }
 
-  /* ---------- coups de pouce ---------- */
+  /* ---------- coups de pouce ----------
+   * Chacun cherche un résultat encore gagnable (budget de solveur réduit, BOOST nœuds) ; s'il n'y en a pas (partie
+   * déjà compromise), il accepte un résultat où l'on peut au moins jouer (alive) : c'est le sauvetage. Sinon null.
+   * quick = sans solveur (test « ce coup de pouce débloquerait-il ? », rescue). */
+  const BOOST = Math.round(S.solver / 4);
+  const alive = M => M.done === M.total || legal(M).length > 0;
+  const good = (N, quick) => (quick ? 1 : solvable(N, BOOST) ? 2 : alive(N) ? 1 : 0);
   // 🪄 un lit se remplit tout seul (coussins d'abord, puis chats jouables, puis cachés, puis dans la brume)
-  function fill(M) {
+  function fill(M, quick) {
     const ks = M.slots.map((b, k) => k).filter(k => M.slots[k]).sort((a, b) => M.slots[b].cats.length - M.slots[a].cats.length);
+    let best = -1, bv = 0;
     for (const k of ks) {
       const N = clone(M);
       plan(N, k).forEach(c => apply(N, c, { bed: k }, null));
-      if (solvable(N)) { const ev = []; for (const c of plan(M, k)) apply(M, c, { bed: k }, ev); return ev; }
+      const v = alive(N) ? good(N, quick) : 0;
+      if (v > bv) { bv = v; best = k; }
+      if (v === 2 || (quick && v)) break;
     }
-    return null;
+    if (best < 0) return null;
+    const ev = []; for (const c of plan(M, best)) apply(M, c, { bed: best }, ev);
+    return ev;
   }
   function plan(M, k) {                 // les chats qui manquent au lit k, dans l'ordre où on les prend
     const bed = M.slots[k], need = 3 - bed.cats.length, out = [], add = c => { if (c && c.s === bed.s && out.length < need && !out.includes(c)) out.push(c); };
@@ -288,10 +319,11 @@ const Logic = (() => {
   }
   // 🧹 les chats des coussins retournent dans les bulles jouables qui ont une place libre ; sinon une bulle neuve
   // est versée en haut du tas
-  function broom(M) {
+  function broom(M, quick) {
     const cats = M.cushions.filter(Boolean);
     if (!cats.length) return null;
-    for (let tries = 0; tries < 12; tries++) {
+    let keep = null;
+    for (let tries = 0; tries < (quick ? 1 : 12); tries++) {
       const N = clone(M), ev = [], rest = [];
       N.cushions = N.cushions.map(() => null);
       for (const c of shuffle(cats.slice())) {
@@ -306,22 +338,33 @@ const Logic = (() => {
         part.forEach(c => ev.push({ t: 'back', cat: c, bubble: b }));
       }
       openUp(N, null);
-      if (solvable(N)) { Object.assign(M, N); return ev; }
+      const v = good(N, quick);
+      if (v === 2 || quick) { Object.assign(M, N); return ev; }
+      if (v && !keep) keep = [N, ev];
     }
+    if (keep) { Object.assign(M, keep[0]); return keep[1]; }
     return null;
   }
   // 🔀 on mélange les chats des bulles jouables (les bulles gardent leur forme ; la brume ne change pas)
-  function mix(M) {
+  function mix(M, quick) {
     const sig = X => X.bubbles.map(b => b.stacks.map(st => st ? st.map(c => c.id).join('+') : '').join('/')).join('|');
     const cats = M.bubbles.flatMap(b => b.open ? b.stacks.filter(Boolean).flat() : []);
     if (cats.length < 2) return null;
-    const s0 = sig(M);
+    const s0 = sig(M); let keep = null;
     for (let tries = 0; tries < 20; tries++) {
       const N = clone(M), pool = shuffle(cats.slice());
       N.bubbles.forEach(b => { if (b.open) b.stacks = b.stacks.map(st => st && st.map(() => pool.pop())); });
-      if (sig(N) !== s0 && solvable(N)) { Object.assign(M, N); return [{ t: 'mix' }]; }
+      if (sig(N) === s0 || !alive(N)) continue;
+      if (quick || good(N) === 2) { Object.assign(M, N); return [{ t: 'mix' }]; }
+      if (!keep) keep = N;
     }
+    if (keep) { Object.assign(M, keep); return [{ t: 'mix' }]; }
     return null;
+  }
+  // partie bloquée : quels coups de pouce (parmi ceux qui restent, avail = { fill: n, … }) débloqueraient ?
+  function rescue(M, avail) {
+    const fn = { fill, broom, mix };
+    return Object.keys(fn).filter(k => (avail ? avail[k] > 0 : true) && fn[k](clone(M), true));
   }
 
   /* ---------- tirage d'une partie ---------- */
@@ -365,6 +408,6 @@ const Logic = (() => {
     return random;
   }
 
-  return { stats, setRandom, deal, route, hint, easy, play, fill, broom, mix, solvable, moves, fronts, bedFor, where, clone, pickBedSort, R };
+  return { stats, setRandom, deal, route, legal, stuck, hint, easy, play, fill, broom, mix, rescue, solve, solvable, moves, fronts, bedFor, where, clone, pickBedSort, R };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;

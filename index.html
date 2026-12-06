@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="thea-build" content="20261206-2122-b353f5">
+  <meta name="thea-build" content="20261206-2143-b3e857">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -41,6 +41,12 @@
     <!-- Fin : rejouer (nouveau tirage) ou changer de niveau -->
     <section id="end" class="screen hidden">
       <button id="again" aria-label="Rejouer"></button>
+      <div class="levels small"></div>
+    </section>
+    <!-- Perdu (plus aucun coup) : un chaton qui dort, ▶️ = partie neuve du même niveau, ou un autre niveau -->
+    <section id="lose" class="screen hidden">
+      <div class="dodo"><div class="skin"></div><img src="art/dodo.webp" alt=""><div class="gloss"></div></div>
+      <button id="retry" aria-label="Rejouer"></button>
       <div class="levels small"></div>
     </section>
   </main>

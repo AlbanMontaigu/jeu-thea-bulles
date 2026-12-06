@@ -1,12 +1,15 @@
 /* Mode hors ligne : garde tous les fichiers du jeu en cache.
    VERSION suit le numéro de build : écrite par jeux-thea/tools/build.py, jamais à la main. */
-const VERSION = 'bulles-20261206-2122-b353f5';
+const VERSION = 'bulles-20261206-2143-b3e857';
 const FILES = [
   './', './index.html', './style.css', './content.js', './art.js', './logic.js', './game.js', './thea-kit.js',
   './vendor/gsap.min.js', './vendor/Draggable.min.js', './vendor/InertiaPlugin.min.js', './vendor/MotionPathPlugin.min.js', './vendor/Flip.min.js',
   './vendor/howler.core.min.js', './vendor/confetti.browser.js',
-  './art/chats/calico.webp', './art/chats/chaton.webp', './art/chats/creme.webp', './art/chats/gris.webp', './art/chats/noir.webp',
-  './art/chats/roux.webp', './art/chats/siamois.webp', './art/chats/tabby.webp', './art/chats/tuxedo.webp',
+  './art/dodo.webp',
+  './art/chats/abeille.webp', './art/chats/arcenciel.webp', './art/chats/canard.webp', './art/chats/chef.webp', './art/chats/citrouille.webp', './art/chats/dino.webp',
+  './art/chats/donut.webp', './art/chats/fraise.webp', './art/chats/grenouille.webp', './art/chats/lapin.webp', './art/chats/licorne.webp', './art/chats/lion.webp',
+  './art/chats/magicien.webp', './art/chats/mouton.webp', './art/chats/noel.webp', './art/chats/ourson.webp', './art/chats/papillon.webp', './art/chats/pasteque.webp',
+  './art/chats/pingouin.webp', './art/chats/pirate.webp', './art/chats/pompier.webp', './art/chats/princesse.webp', './art/chats/sirene.webp', './art/chats/tournesol.webp',
   './sounds/miaou1.wav', './sounds/miaou2.wav', './sounds/miaou3.wav', './sounds/pop.wav', './sounds/hop.wav', './sounds/ronron.wav', './sounds/fete.wav',
   './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
 ];

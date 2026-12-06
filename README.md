@@ -1,6 +1,6 @@
 # Bulles de chats 🫧🐱
 
-Un jeu de Théa (3 ans, tablette) : des chats flottent dans de grosses bulles irisées. On les fait sortir et on les range par 3 identiques dans leurs paniers. Mécanique inspirée des « cat sort puzzles » (type Meowpop), adaptée aux tout-petits : pas d'échec, pas de texte, pas de pub.
+Un jeu de Théa (3 ans, tablette) : des chats flottent dans de grosses bulles irisées. On les fait sortir et on les range par 3 identiques dans leurs paniers. Mécanique inspirée des « cat sort puzzles » (type Meowpop), adaptée aux tout-petits : pas de texte, pas de pub ; on peut perdre si on choisit mal, mais tout en douceur.
 
 ## Règles du jeu
 
@@ -14,9 +14,12 @@ Un jeu de Théa (3 ans, tablette) : des chats flottent dans de grosses bulles ir
 - Au niveau ●●●, des chats sont **cachés** au fond de certaines bulles : on ne voit que leur silhouette jusqu'à ce que celui de devant parte.
 - **Le niveau est gagné quand tout le tas est vidé** (tous les chats rangés).
 - **Lit plein** : il brille, des cœurs, ronron, il s'en va et un nouveau lit arrive (de préférence pour les chats qui attendent sur les coussins, qui y sautent tout seuls).
-- **Jamais bloqué** : si un coup risquait de bloquer la partie (chat mis sur un coussin, coussins pleins, ou très rarement chat rangé dans son lit au mauvais moment, car l'éboulement du tas dépend de l'ordre), le chat gigote et reste dans sa bulle, et le bouton d'aide 👆 bouge (une tape dessus montre un coup sûr). Vérifié par un test sur des centaines de parties jouées au hasard.
-- **Aide** : seulement sur demande, bouton main 👆 dans la barre (kit commun). Après 10 s sans rien faire, seul ce bouton bouge ; une tape dessus fait pulser un chat qui a son lit (et l'étiquette de son lit) jusqu'au prochain geste.
-- **Coups de pouce** (illimités, dans la barre, jamais sur le jeu) : 🪄 un lit se remplit tout seul (en allant chercher, s'il le faut, des chats dans la brume) ; 🧹 les chats des coussins retournent dans les places libres des bulles jouables (sinon dans une bulle neuve versée en haut du tas) ; 🔀 on mélange les chats des bulles **jouables** (ce qu'elle voit ; la brume ne change pas). Chaque coup de pouce choisit un résultat dont le solveur trouve la fin ; sinon le bouton gigote.
+- **Départ toujours gagnable, mais on peut perdre** : chaque tirage est vérifié faisable ; ensuite tout coup est joué. Mettre trop de chats de côté remplit les coussins (quand il n'en reste qu'un de libre, il s'entoure d'un halo doré qui respire). Coussins pleins et plus aucun chat jouable n'a son lit = partie bloquée :
+  - s'il reste un coup de pouce qui débloquerait, ses boutons pulsent avec un halo doré (sauvetage) ;
+  - sinon, le tas s'efface doucement et un chaton s'endort dans une grosse bulle (ronron tout bas, aucun texte, aucune punition) ; un gros ▶️ bleu relance **une partie neuve du même niveau** (comme le ▶️ de la fin : le plus simple, une enfant de 4 ans ne reconnaîtrait pas « la même partie »), et les 3 niveaux sont proposés en dessous.
+  - En jouant au hasard, on perd environ 1 partie sur 100 au niveau ●, et 1 sur 8 aux niveaux ●● et ●●●.
+- **Aide** : seulement sur demande, bouton main 👆 dans la barre (kit commun). Après 10 s sans rien faire, seul ce bouton bouge ; une tape dessus fait pulser **un bon coup** (le solveur cherche une fin de partie et montre son premier coup : en suivant l'aide, on gagne toujours) et l'étiquette de son lit, jusqu'au prochain geste. Partie bloquée : elle fait pulser les coups de pouce qui sauvent.
+- **Coups de pouce** (dans la barre, jamais sur le jeu ; **chacun une fois par partie**, puis il s'éteint) : 🪄 un lit se remplit tout seul (en allant chercher, s'il le faut, des chats dans la brume) ; 🧹 les chats des coussins retournent dans les places libres des bulles jouables (sinon dans une bulle neuve versée en haut du tas) ; 🔀 on mélange les chats des bulles **jouables** (ce qu'elle voit ; la brume ne change pas). Chacun choisit un résultat encore gagnable s'il en existe, sinon au moins un où l'on peut rejouer ; sinon le bouton gigote.
 - **Mode facile** 🐣 : chaque tape sur une bulle (ou sur un chat) envoie un chat utile.
 - **Fin** : confettis, puis un gros ▶️ (nouvelle partie, nouveau tirage) et les 3 niveaux.
 
@@ -28,13 +31,13 @@ Aucun texte, aucune voix (bruitages synthétisés : miaou, pop, hop, ronron, fê
 
 | Niveau | Lits | Sortes | Chats | Bulles (chats par bulle) | Cachés | Jouables au départ | Hauteur du tas |
 |---|---|---|---|---|---|---|---|
-| ● | 2 | 3 | 21 | ≈ 14 (1–2) | 0 | ≈ 6–7 bulles | ≈ 8 chats |
-| ●● | 3 | 5 | 42 | ≈ 21 (1–3) | 0 | ≈ 5–6 bulles | ≈ 15 chats |
-| ●●● | 4 | 6 | 60 | ≈ 19 (2–3) | 10–14 | ≈ 4–5 bulles | ≈ 17 chats |
+| ● | 2 | 4–5 | 21 | ≈ 14 (1–2) | 0 | ≈ 6–7 bulles | ≈ 8 chats |
+| ●● | 3 | 8–9 | 42 | ≈ 21 (1–3) | 0 | ≈ 5–6 bulles | ≈ 15 chats |
+| ●●● | 4 | 10–11 | 60 | ≈ 19 (2–3) | 10–14 | ≈ 4–5 bulles | ≈ 17 chats |
 
 (La zone jouable fait 4 tailles de chat de haut, le bocal 8 de large : `SETTINGS.pile`.)
 
-Sortes (chats peints repris de « Trouve le chat ») : roux, noir, chaton blanc, gris tigré, siamois, calico, tuxedo, tabby, crème. Deux sortes trop proches à l'œil (noir/tuxedo, chaton/crème, crème/siamois, tabby/roux, tabby/gris) ne sont jamais dans la même partie (donc 6 sortes au plus). Chaque sorte compte un multiple de 3 chats. Un nouveau lit prend une sorte qui n'a pas déjà son lit ouvert.
+Sortes : **24 chatons chibi déguisés**, tous dans la même pose (couchés « en pain », de face), reconnaissables à leur costume et à leur couleur : abeille, arc-en-ciel, canard, chef, citrouille, dino, donut, fraise, grenouille, lapin, licorne, lion, magicien, mouton, père Noël, ourson, papillon, pastèque, pingouin, pirate, pompier, princesse, sirène, tournesol. Les sortes d'une partie sont tirées au hasard dans tout le catalogue (chaque partie est différente). Deux sortes trop proches à l'œil (même couleur dominante ou même silhouette : vertes dino/grenouille/pastèque ; rouges fraise/Noël/pompier/pastèque ; blanches chef/princesse/lapin/licorne/mouton ; roses donut/princesse/lapin ; jaunes abeille/canard/tournesol ; crinières lion/tournesol/citrouille/ourson ; noires pirate/pingouin ; bleues papillon/sirène ; arc-en-ciel/licorne) ne sont jamais dans la même partie. L'étiquette d'un lit montre le portrait du chat avec son costume. Chaque sorte compte un multiple de 3 chats. Un nouveau lit prend une sorte qui n'a pas déjà son lit ouvert (de préférence celle des chats qui attendent sur les coussins).
 
 ## Fichiers
 
@@ -42,8 +45,8 @@ Sortes (chats peints repris de « Trouve le chat ») : roux, noir, chaton blanc,
 - `logic.js` — règles pures (tas de bulles : chute et roulement, tassement ; modèle, solveur, coups de pouce, tirage), sans DOM.
 - `game.js` — moteur : vues, gestes, animations, écrans.
 - `content.js` — chats, niveaux, réglages. `art.js` — décor (ciel), paniers, coussins, cœur, étincelle.
-- `art/chats/`, `sounds/`, `icons/`, `vendor/` (GSAP 3.15.1 + Draggable, Inertia, MotionPath, Flip ; Howler ; canvas-confetti), `thea-kit.js` (kit commun), `sw.js` (hors ligne).
-- `tools/` — `logic-check.js` (jamais bloqué + tas cohérent), `play-check.js` (au doigt, mise en page, éboulement et dévoilement), `shot.js` (captures), `make-sounds.py`, `make-icons.js`.
+- `art/chats/` (24 chatons), `art/dodo.webp` (chaton endormi), `sounds/`, `icons/`, `vendor/` (GSAP 3.15.1 + Draggable, Inertia, MotionPath, Flip ; Howler ; canvas-confetti), `thea-kit.js` (kit commun), `sw.js` (hors ligne).
+- `tools/` — `logic-check.js` (départ gagnable, perdu détecté exactement, l'aide gagne toujours, tas cohérent), `play-check.js` (au doigt, mise en page, éboulement et dévoilement, sauvetage et défaite), `shot.js` (captures), `chats-sheet.js` (planche des chats et étiquettes), `gemini-img.py` + `cutout.py` (dessins : génération et détourage, consignes dans `art-src/`, non versionné), `make-sounds.py`, `make-icons.js`.
 
 ## Tests
 

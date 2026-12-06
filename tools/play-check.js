@@ -1,20 +1,21 @@
 // Joue « Bulles de chats » au doigt simulé (souris Playwright) et contrôle la mise en page.
-// node tools/play-check.js [--only layout,play,pile,wrong,easy,boost,menu,hint] [--size 1280x800] (| tail -20)
+// node tools/play-check.js [--only layout,play,pile,wrong,easy,boost,lose,menu,hint] [--size 1280x800] (| tail -20)
 //   layout : 6 tailles × niveaux : cibles ≥ 12 vmin, rien ne se chevauche (chats, bulles, lits, coussins, boutons), rien de coupé,
 //            des bulles voilées (haut du tas) sans chat visible
 //   pile   : une bulle éclate → celles du dessus tombent à leur nouvelle place, une bulle voilée se dévoile (chats visibles)
 //   play   : une partie complète de chaque niveau en gestes réels (tapes et glissés), fête, ▶️ = nouveau tirage
-//   wrong  : un chat glissé sur le mauvais lit revient dans sa bulle ; tape sans lit → coussin
+//   wrong  : un chat glissé sur le mauvais lit revient dans sa bulle ; tape sans lit → coussin ; dernier coussin libre qui clignote
 //   easy   : mode facile (🐣 2 tapes à l'accueil ; tape sur la bulle → un chat utile part)
-//   boost  : 🪄 remplit un lit, 🧹 vide les coussins, 🔀 mélange (partie toujours faisable)
+//   boost  : 🪄 remplit un lit, 🧹 vide les coussins, 🔀 mélange (partie toujours faisable) ; chacun une fois, puis éteint
+//   lose   : partie bloquée → le coup de pouce qui sauve pulse, une tape débloque ; sans coup de pouce → écran du dodo, ▶️ relance
 //   menu   : accueil (3 niveaux), #n=…  ;  hint : après 10 s le bouton 👆 bouge, une tape dessus fait pulser un chat
-// Dernière ligne : VERDICT: OK|FAIL. La preuve « jamais bloqué » (centaines de parties) : tools/logic-check.js.
+// Dernière ligne : VERDICT: OK|FAIL. La preuve « départ gagnable, lose exact, l'aide gagne » (centaines de parties) : tools/logic-check.js.
 const path = require('path'), fs = require('fs'), http = require('http');
 const { chromium } = require('playwright-core');
 const ROOT = path.resolve(__dirname, '..');
 const CHROME = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/chromium'].find(p => fs.existsSync(p));
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; };
-const ONLY = arg('--only', 'layout,play,pile,wrong,easy,boost,menu,hint').split(',');
+const ONLY = arg('--only', 'layout,play,pile,wrong,easy,boost,lose,menu,hint').split(',');
 const SIZES = arg('--size', '1280x800,800x1280,1024x768,1366x1024,412x915,915x412').split(',').map(s => s.split('x').map(Number));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wav': 'audio/wav', '.png': 'image/png', '.webp': 'image/webp' };
 
@@ -103,9 +104,14 @@ const srv = http.createServer((req, res) => {
     for (let step = 0; step < 500; step++) {
       await settle(o.page);
       const s = await snap(page); if (s.won) break;
-      // une fois sur trois : une tape au hasard sur un chat visible (coussin, refus qui gigote…) ; sinon l'aide
+      if (await page.evaluate(() => __bulles.state.over || __bulles.state.stuck)) { t(false, `${o.L} partie perdue alors qu'on suit l'aide`); break; }
+      // une fois sur trois : une tape au hasard sur un chat visible (coussin, ou rien si les coussins sont pleins), choisie
+      // pour que la partie reste gagnable (on veut finir) ; sinon l'aide
       const mv = await page.evaluate(rand => { const M = __bulles.state.M, L = __bulles.Logic, fr = L.fronts(M);
-        if (rand && Math.random() < .35) { const c = fr[Math.floor(Math.random() * fr.length)], d = L.route(M, c); return { id: c.id, bed: d && d.bed, cu: d && d.cushion, rand: 1, refused: !d }; }
+        if (rand && Math.random() < .35) { const c = fr[Math.floor(Math.random() * fr.length)], d = L.route(M, c);
+          if (!d) return { id: c.id, refused: true };
+          const N = L.clone(M); L.play(N, c, d);
+          if (L.solvable(N)) return { id: c.id, bed: d.bed, cu: d.cushion, rand: 1 }; }
         const m = L.hint(M); return m && { id: m.cat.id, bed: m.dest.bed, cu: m.dest.cushion }; }, rand);
       if (!mv) { t(false, `${o.L} aucun coup possible (bloqué)`); break; }
       const before = await snap(page);
@@ -185,10 +191,15 @@ const srv = http.createServer((req, res) => {
     if (nb) { await wait(300); await tap(page, nb); await settle(page); await wait(200);
       t(await page.evaluate(id => !!document.querySelector(`.cushion .cat[data-id="${id}"]`), nb), `${o.L} chat sans lit tapé → sur un coussin`); }
     // coussins pleins (forcés) : un chat sans lit tapé gigote et reste dans sa bulle, l'aide montre un chat qui a son lit
-    const full = await page.evaluate(() => { const { state, Logic, run } = __bulles, M = state.M;
+    let full = await page.evaluate(() => { const { state, Logic, run } = __bulles, M = state.M; let blink = null;
       for (let i = 0; i < 5; i++) { const k = M.cushions.indexOf(null); if (k < 0) break;
-        const c = Logic.fronts(M).find(c => Logic.bedFor(M, c) < 0); if (!c) return null; run(Logic.play(M, c, { cushion: k })); }
-      const c = Logic.fronts(M).find(c => Logic.bedFor(M, c) < 0); return c && M.cushions.every(Boolean) ? c.id : null; });
+        const c = Logic.fronts(M).find(c => Logic.bedFor(M, c) < 0); if (!c) return { id: null, blink }; run(Logic.play(M, c, { cushion: k }));
+        if (M.cushions.filter(x => !x).length === 1) { const f = M.cushions.indexOf(null), l = [...document.querySelectorAll('.cushion.last')];
+          blink = l.length === 1 && l[0] === document.querySelectorAll('.cushion')[f]; } }
+      const c = Logic.fronts(M).find(c => Logic.bedFor(M, c) < 0);
+      return { id: c && M.cushions.every(Boolean) && !Logic.stuck(M) ? c.id : null, blink }; });
+    if (full.blink !== null) t(full.blink, `${o.L} un seul coussin libre : il clignote doucement`);
+    full = full.id;
     if (full) {
       await settle(page); await wait(400);
       await page.evaluate(() => { gsap.globalTimeline.timeScale(1); });
@@ -227,9 +238,14 @@ const srv = http.createServer((req, res) => {
     const click = async sel => { const r = (await R(page, sel))[0]; await page.mouse.click(...center(r)); await wait(200); await settle(page); await wait(300); };
     let s0 = await snap(page); await click('#b-fill'); let s1 = await snap(page);
     t(s1.done === s0.done + 3, `${o.L} 🪄 un lit se remplit tout seul (${s0.done} → ${s1.done})`);
+    t(await page.evaluate(() => document.querySelector('#b-fill').classList.contains('spent')), `${o.L} 🪄 servi une fois : bouton éteint`);
+    s0 = await snap(page); await click('#b-fill'); s1 = await snap(page);
+    t(s1.done === s0.done, `${o.L} 🪄 éteint : une tape ne fait rien`);
     // deux chats sur les coussins, puis 🧹
     for (let i = 0, put = 0; i < 12 && put < 2; i++) {   // pas de chat à mettre de côté : on joue un coup d'aide et on réessaie
-      const id = await page.evaluate(() => { const M = __bulles.state.M, L = __bulles.Logic; const c = L.fronts(M).find(c => L.bedFor(M, c) < 0 && L.route(M, c)); return c && c.id; });
+      const id = await page.evaluate(() => { const M = __bulles.state.M, L = __bulles.Logic;
+        const c = L.fronts(M).find(c => { const d = L.route(M, c); if (L.bedFor(M, c) >= 0 || !d) return false; const N = L.clone(M); L.play(N, c, d); return L.solvable(N); });
+        return c && c.id; });
       const h = id || await page.evaluate(() => { const m = __bulles.Logic.hint(__bulles.state.M); return m && m.cat.id; });
       if (h) { await tap(page, h); await settle(page); await wait(300); if (id) put++; }
     }
@@ -243,6 +259,63 @@ const srv = http.createServer((req, res) => {
     o.L += ' (après coups de pouce)'; await layoutChecks(page, o.L);
     const r = await playAll(o, { useDrag: false }); const s = await snap(page);
     t(s.won, `${o.L} partie finie après les coups de pouce (${r.moves} coups)`);
+    await done(o);
+  }
+
+  /* ---------- perdre : sauvetage, puis écran du dodo ---------- */
+  // on cherche (sur une copie) une suite de coups au hasard, coussins de préférence, qui mène à la défaite, puis on
+  // la rejoue pour de vrai (si ce tirage ne perd jamais, nouveau tirage) ; coups de pouce gardés (sauvetage) ou retirés (dodo)
+  async function playBadly(page, keep) {
+    return page.evaluate(keep => { const { state, Logic, run, start } = __bulles;
+      for (let deal = 0; deal < 12; deal++) {
+        if (deal) start(3);
+        if (!keep) state.left = { fill: 0, broom: 0, mix: 0 };
+        for (let k = 0; k < 40; k++) {
+          const N = Logic.clone(state.M), line = []; let r = null;
+          for (let i = 0; i < 300 && !r; i++) {
+            const lg = Logic.legal(N), cu = lg.filter(m => m.dest.cushion !== undefined);
+            const mv = cu.length && Math.random() < .85 ? cu[Math.floor(Math.random() * cu.length)] : lg[Math.floor(Math.random() * lg.length)];
+            const ev = Logic.play(N, mv.cat, mv.dest); line.push(mv);
+            r = ev.some(e => e.t === 'win') ? 'win' : ev.some(e => e.t === 'lose') ? 'lose' : null;
+          }
+          if (r !== 'lose') continue;
+          let last = null; for (const mv of line) { last = Logic.play(state.M, mv.cat, mv.dest); run(last); }
+          return last.some(e => e.t === 'lose') ? 'lose' : 'rejoué sans lose';
+        }
+      }
+      return 'aucun'; }, keep);
+  }
+  if (ONLY.includes('lose')) for (const [rescue, sz] of [[true, [1280, 800]], [false, [1280, 800]], [false, [800, 1280]], [false, [412, 915]]]) {
+    const o = await open('#n=3', sz, 6), { page } = o; await settle(page);
+    const r = await playBadly(page, rescue);
+    if (r !== 'lose') { t(false, `${o.L} pas de partie perdue trouvée (${r})`); await done(o); continue; } o.L += rescue ? ' (sauvetage)' : ' (perdu)';
+    if (rescue) {
+      t(await until(page, () => __bulles.state.stuck, null, 6000), `${o.L} bloqué → état « à sauver »`);
+      const save = await page.evaluate(() => [...document.querySelectorAll('.round.rescue')].map(b => b.id));
+      t(save.includes('b-broom'), `${o.L} 🧹 pulse pour sauver (${save.join(', ')})`);
+      t(await page.evaluate(() => __bulles.state.screen === 'play'), `${o.L} pas d'écran de défaite tant qu'un coup de pouce peut sauver`);
+      await settle(page); await wait(200);
+      const b = (await R(page, '#b-broom'))[0]; await page.mouse.click(...center(b)); await wait(300); await settle(page); await wait(400);
+      t(await page.evaluate(() => !__bulles.state.stuck && __bulles.Logic.legal(__bulles.state.M).length > 0 && !document.querySelector('.round.rescue')), `${o.L} 🧹 : on peut rejouer, plus rien ne pulse`);
+      t(await page.evaluate(() => document.querySelector('#b-broom').classList.contains('spent')), `${o.L} 🧹 éteint après usage`);
+    } else {
+      t(await until(page, () => __bulles.state.screen === 'lose', null, 10000), `${o.L} écran du dodo`);
+      await wait(400);
+      const v = await page.evaluate(() => Math.min(innerWidth, innerHeight) / 100), [W, H] = await page.evaluate(() => [innerWidth, innerHeight]);
+      const dodo = (await R(page, '#lose .dodo'))[0], retry = (await R(page, '#retry'))[0], lv = await R(page, '#lose .level'), btn = await R(page, '.side .tk-btn');
+      t(dodo && dodo.w >= 30 * v && await page.evaluate(() => document.querySelector('#lose .dodo img').naturalWidth > 0), `${o.L} un chaton endormi bien visible`);
+      t(retry.w >= 12 * v - .5, `${o.L} ▶️ grand (${(retry.w / v).toFixed(1)} vmin)`);
+      const all = [dodo, retry, ...lv];
+      t(all.every(r => r.left >= -1 && r.top >= -1 && r.right <= W + 1 && r.bottom <= H + 1), `${o.L} rien de coupé`);
+      all.forEach((a, i) => all.forEach((b, j) => { if (i < j) t(!inter(a, b), `${o.L} éléments ${i} et ${j} séparés`); }));
+      t(btn.every(b => all.every(r => !inter(r, b))), `${o.L} boutons du kit à l'écart`);
+      t(await page.evaluate(() => !document.querySelector('canvas') && !document.querySelector('.tk-help.tk-nudge')), `${o.L} ni confettis ni aide qui s'agite`);
+      t(await page.evaluate(() => getComputedStyle(document.querySelector('#field')).visibility === 'hidden'), `${o.L} le tas a disparu`);
+      await page.mouse.click(...center(retry)); await wait(600);
+      const s2 = await snap(page);
+      t(s2.screen === 'play' && s2.done === 0 && s2.inB === s2.total && s2.cu === 0, `${o.L} ▶️ : partie neuve du même niveau (${s2.inB} chats)`);
+      t(await page.evaluate(() => !document.querySelector('.round.spent, .round.rescue') && !__bulles.state.over), `${o.L} … coups de pouce de nouveau là`);
+    }
     await done(o);
   }
 
@@ -269,6 +342,9 @@ const srv = http.createServer((req, res) => {
     t(!(await page.evaluate(() => document.querySelector('.tk-help').classList.contains('tk-nudge'))), `${o.L} … et le bouton se calme`);
     const ok = await page.evaluate(() => { const el = document.querySelector('.cat.hint'), M = __bulles.state.M, c = __bulles.Logic.fronts(M).find(c => c.id === el.dataset.id); return c && __bulles.Logic.bedFor(M, c) >= 0; });
     t(ok, `${o.L} … et c'est un chat qui a son lit`);
+    const good = await page.evaluate(() => { const el = document.querySelector('.cat.hint'), M = __bulles.state.M, L = __bulles.Logic, c = L.fronts(M).find(c => c.id === el.dataset.id);
+      const N = L.clone(M); L.play(N, c, L.route(M, c)); return L.solvable(N); });
+    t(good, `${o.L} … et le coup garde la partie gagnable`);
     await done(o);
   }
 
