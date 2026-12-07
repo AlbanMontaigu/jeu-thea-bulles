@@ -391,6 +391,7 @@ function armHint() { if (state.hintT) state.hintT.kill(); state.hintT = null; if
 // l'aide suit le solveur : un coup qui garde la partie gagnable (s'il en reste un). Bloquée : les coups de pouce qui sauvent.
 function hint() {
   if (state.screen !== 'play' || state.won || state.over) return;
+  if (state.stuck && window.TheaKit && TheaKit.show && $('.round.rescue')) TheaKit.show({ on: [$('.round.rescue')], tap: $('.round.rescue'), pad: 1 });
   if (state.stuck) return gsap.fromTo('.round.rescue', { scale: 1 }, { scale: 1.3, duration: .35, yoyo: true, repeat: 3, ease: 'sine.inOut' });
   const mv = Logic.hint(state.M);
   if (state.hintT) state.hintT.kill(); state.hintT = later(4.6, hint);   // l'aide demandée reste jusqu'au prochain geste
@@ -399,6 +400,8 @@ function hint() {
   gsap.fromTo(el, { scale: 1 }, { scale: 1.18, duration: .4, yoyo: true, repeat: 5, ease: 'sine.inOut', onComplete: () => el.classList.remove('hint') });
   const v = mv.dest.bed !== undefined && bedView(state.M.slots[mv.dest.bed]);
   if (v) gsap.fromTo(v.el.querySelector('.tag'), { scale: 1 }, { scale: 1.25, duration: .4, yoyo: true, repeat: 5, ease: 'sine.inOut' });
+  // projecteur sur le chat à taper (et son lit) + main qui tape (Alban, 07/12/2026 : l'aide doit se voir)
+  if (window.TheaKit && TheaKit.show && !TheaKit.showing()) TheaKit.show({ on: v ? [el, v.el] : [el], tap: el, pad: 1.5 });
 }
 
 /* ---------- coups de pouce ---------- */
