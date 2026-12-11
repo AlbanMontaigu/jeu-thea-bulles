@@ -139,7 +139,8 @@ body[data-screen="menu"] .boost, body[data-screen="end"] .boost, body[data-scree
 .place > .cat { pointer-events: none; }
 .cat.hint img { filter: drop-shadow(0 0 1.2vmin #fff36b) drop-shadow(0 0 .6vmin #ffb300); }
 #fly { position: fixed; inset: 0; z-index: 20; pointer-events: none; }
-#fly > * { position: absolute; pointer-events: none; }
+#fly > * { position: absolute; pointer-events: none; will-change: transform, opacity; }   /* particules : un calque chacune, rastérisé
+   une fois puis seulement déplacé par le GPU (sans ça, ≈ 1 100 tuiles repeintes/s en jeu ; FRAMEWORK § 17) */
 .heart { width: 6vmin; height: 6vmin; }
 .drop { width: 2.2vmin; height: 2.2vmin; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, rgba(170,215,255,.8)); }
 .drop.pk { background: radial-gradient(circle at 35% 30%, #fff, rgba(255,170,220,.85)); }

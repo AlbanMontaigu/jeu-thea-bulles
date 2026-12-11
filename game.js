@@ -97,6 +97,13 @@ function catView(cat) {
   })[0];
   return el;
 }
+// flottement sans fin d'une décoration : propriété CSS `translate` animée par le navigateur (Web Animations), jouée sur
+// le GPU sans repeindre ni occuper le JS ; indépendante du `transform` que GSAP pose (écrasement, chute). Un flottement
+// GSAP sans fin faisait repeindre tout le tas à chaque image (FRAMEWORK § 17). Meurt avec l'élément.
+function float(el, dx, dy, dur, delay) {
+  return el.animate({ translate: ['0px 0px', dx.toFixed(1) + 'px ' + dy.toFixed(1) + 'px'] },
+    { duration: dur * 1000, delay: delay * 1000, iterations: Infinity, direction: 'alternate', easing: 'cubic-bezier(.37,0,.63,1)', fill: 'backwards' });
+}
 function bubbleView(b) {
   let a = state.bubbles.get(b.id);
   if (a) return a;
@@ -105,8 +112,7 @@ function bubbleView(b) {
   a.querySelector('.spark').style.animationDelay = -(Math.random() * 4.6).toFixed(2) + 's';
   a.querySelector('.skin').addEventListener('pointerdown', () => tapBubble(b.id));
   field.appendChild(a); state.bubbles.set(b.id, a);
-  own(gsap.to(a, { y: '+=' + (0.4 + Math.random() * .3) * vm(), x: '+=' + (Math.random() - .5) * .5 * vm(),
-    duration: 2.2 + Math.random() * 1.6, ease: 'sine.inOut', yoyo: true, repeat: -1, delay: Math.random() }));
+  float(a, (Math.random() - .5) * .5 * vm(), (0.4 + Math.random() * .3) * vm(), 2.2 + Math.random() * 1.6, Math.random());
   return a;
 }
 // pose la bulle (sauf cats = chats seulement) et ses chats à leur place (anim = en douceur) ; voilée si pas jouable
@@ -438,7 +444,7 @@ function levelCards(box, small) {
     b.innerHTML = `<div class="ball"><div class="skin"></div><img src="art/chats/${c}.webp" alt=""><div class="gloss"></div><i class="spark">${ART.star()}</i><i class="spark">${ART.star()}</i></div><div class="dots">${'<i></i>'.repeat(n)}</div>`;
     b.onclick = () => { gsap.fromTo(b, { scale: .9 }, { scale: 1, duration: .3, ease: 'back.out(3)' }); start(n); };
     box.appendChild(b);
-    if (!small) gsap.to(b.querySelector('.ball'), { y: -1.2 * vm(), duration: 1.8 + n * .3, yoyo: true, repeat: -1, ease: 'sine.inOut' });
+    if (!small) float(b.querySelector('.ball'), 0, -1.2 * vm(), 1.8 + n * .3, 0);
   });
 }
 function reset() {
@@ -500,7 +506,7 @@ $('#again').innerHTML = ART.play();
 $('#again').onclick = () => start(state.level);
 $('#retry').innerHTML = ART.play();
 $('#retry').onclick = () => start(state.level);          // partie neuve, même niveau (comme ▶️ de la fin)
-gsap.to('#lose .dodo img', { y: -1.5 * vm(), duration: 2.4, yoyo: true, repeat: -1, ease: 'sine.inOut' });
+float($('#lose .dodo img'), 0, -1.5 * vm(), 2.4, 0);
 levelCards($('#menu .levels')); levelCards($('#end .levels'), true); levelCards($('#lose .levels'), true);
 $('#b-fill').onclick = e => boost('fill', e.currentTarget);
 $('#b-broom').onclick = e => boost('broom', e.currentTarget);
