@@ -56,4 +56,4 @@ node tools/play-check.js 2>&1 | tail -20
 
 ## Mise en ligne
 
-https://bulles.montaigu.org (Coolify, construit depuis GitHub) : `python3 ../jeux-thea/tools/build.py .`, commit, `git push`, `python3 ~/.openclaw/scripts/coolify-deploy.py bulles`.
+https://thea.montaigu.org/bulles/ (Coolify, construit depuis GitHub) : `python3 ../jeux-thea/tools/build.py .`, commit, `git push`, `python3 ~/.openclaw/scripts/coolify-deploy.py bulles`.
