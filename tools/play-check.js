@@ -1,11 +1,10 @@
 // Joue « Bulles de chats » au doigt simulé (souris Playwright) et contrôle la mise en page.
-// node tools/play-check.js [--only layout,play,pile,wrong,easy,boost,lose,menu,hint] [--size 1280x800] (| tail -20)
+// node tools/play-check.js [--only layout,play,pile,wrong,boost,lose,menu,hint] [--size 1280x800] (| tail -20)
 //   layout : 6 tailles × niveaux : cibles ≥ 12 vmin, rien ne se chevauche (chats, bulles, lits, coussins, boutons), rien de coupé,
 //            des bulles voilées (haut du tas) sans chat visible
 //   pile   : une bulle éclate → celles du dessus tombent à leur nouvelle place, une bulle voilée se dévoile (chats visibles)
 //   play   : une partie complète de chaque niveau en gestes réels (tapes et glissés), fête, ▶️ = nouveau tirage
 //   wrong  : un chat glissé sur le mauvais lit revient dans sa bulle ; tape sans lit → coussin ; dernier coussin libre qui clignote
-//   easy   : mode facile (🐣 2 tapes à l'accueil ; tape sur la bulle → un chat utile part)
 //   boost  : 🪄 remplit un lit, 🧹 vide les coussins, 🔀 mélange (partie toujours faisable) ; chacun une fois, puis éteint
 //   lose   : partie bloquée → le coup de pouce qui sauve pulse, une tape débloque ; sans coup de pouce → écran du dodo, ▶️ relance
 //   menu   : accueil (3 niveaux), #n=…  ;  hint : après 10 s le bouton 👆 bouge, une tape dessus fait pulser un chat
@@ -15,7 +14,7 @@ const { chromium } = require('playwright-core');
 const ROOT = path.resolve(__dirname, '..');
 const CHROME = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/chromium'].find(p => fs.existsSync(p));
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; };
-const ONLY = arg('--only', 'layout,play,pile,wrong,easy,boost,lose,menu,hint').split(',');
+const ONLY = arg('--only', 'layout,play,pile,wrong,boost,lose,menu,hint').split(',');
 const SIZES = arg('--size', '1280x800,800x1280,1024x768,1366x1024,412x915,915x412').split(',').map(s => s.split('x').map(Number));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wav': 'audio/wav', '.png': 'image/png', '.webp': 'image/webp' };
 
@@ -211,27 +210,6 @@ const srv = http.createServer((req, res) => {
     await done(o);
   }
 
-  /* ---------- mode facile ---------- */
-  if (ONLY.includes('easy')) {
-    const o = await open('', [1280, 800], 4), { page } = o;
-    const e = (await R(page, '#easy'))[0];
-    await page.mouse.click(...center(e)); await wait(150);
-    t(!(await page.evaluate(() => __bulles.Mode.easy)), `${o.L} 🐣 une tape seule ne change rien`);
-    await page.mouse.click(...center(e)); await wait(150);
-    t(await page.evaluate(() => __bulles.Mode.easy && document.querySelector('#easy').classList.contains('on')), `${o.L} 🐣 2 tapes → mode facile`);
-    const lv = (await R(page, '.levels .level'))[1]; await page.mouse.click(...center(lv)); await wait(800); await settle(page);
-    let sent = 0;
-    for (let i = 0; i < 6; i++) {
-      const sk = await page.evaluate(() => { const a = document.querySelector('.anchor:not(.veil) .skin'); const r = a.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * .08]; });
-      const before = await snap(page); await page.mouse.click(...sk); await wait(150);
-      const after = await snap(page); if (after.inB < before.inB) sent++;
-      await settle(page); await wait(300);
-    }
-    t(sent === 6, `${o.L} mode facile : chaque tape sur une bulle envoie un chat (${sent}/6)`);
-    await page.evaluate(() => __bulles.Mode.set(false));
-    await done(o);
-  }
-
   /* ---------- coups de pouce ---------- */
   if (ONLY.includes('boost')) {
     const o = await open('#n=3', [1280, 800], 4), { page } = o; await settle(page);
@@ -322,9 +300,9 @@ const srv = http.createServer((req, res) => {
   /* ---------- accueil ---------- */
   if (ONLY.includes('menu')) for (const sz of [[1280, 800], [800, 1280], [412, 915]]) {
     const o = await open('', sz, 4), { page } = o;
-    const lv = await R(page, '#menu .level'), btn = await R(page, '.side .tk-btn'), easy = (await R(page, '#easy'))[0];
+    const lv = await R(page, '#menu .level'), btn = await R(page, '.side .tk-btn');
     t(lv.length === 3 && lv.every(r => r.w >= 12 * Math.min(...sz) / 100), `${o.L} 3 niveaux en grandes images`);
-    t(lv.every(r => !inter(r, easy)) && btn.every(b => lv.every(r => !inter(r, b))), `${o.L} 🐣 et boutons à l'écart`);
+    t(btn.every(b => lv.every(r => !inter(r, b))), `${o.L} boutons à l'écart`);
     await page.mouse.click(...center(lv[2])); await wait(600);
     t(await page.evaluate(() => __bulles.state.screen === 'play' && document.querySelectorAll('.slot').length === 4), `${o.L} ●●● → 4 lits`);
     await done(o);

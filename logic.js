@@ -276,16 +276,6 @@ const Logic = (() => {
     const mv = moves(M)[0] || legal(M)[0];
     return mv ? { cat: mv.cat, dest: mv.dest, good: false } : null;
   }
-  // mode facile : une tape sur une bulle (ou sur un de ses chats) envoie toujours un chat utile
-  function easy(M, bubble, cat) {
-    const fr = bubble && bubble.open ? bubble.stacks.filter(Boolean).map(st => st[0]) : [];
-    const list = cat ? [cat, ...fr.filter(c => c !== cat)] : fr;
-    const ok = solvable(M), pass = (c, d) => !ok || safe(M, c, d);   // partie déjà impossible : un coup légal suffit
-    for (const c of list) { const k = bedFor(M, c); if (k >= 0 && pass(c, { bed: k })) return { cat: c, dest: { bed: k } }; }
-    const i = freeCushion(M);
-    if (i >= 0) for (const c of list) if (pass(c, { cushion: i })) return { cat: c, dest: { cushion: i } };
-    const h = hint(M); return h && { cat: h.cat, dest: h.dest };
-  }
   // joue un coup ; si ensuite plus rien n'est possible, l'événement `lose` termine la liste
   function play(M, cat, dest) { const ev = []; apply(M, cat, dest, ev); if (stuck(M)) ev.push({ t: 'lose' }); return ev; }
 
@@ -408,6 +398,6 @@ const Logic = (() => {
     return random;
   }
 
-  return { stats, setRandom, deal, route, legal, stuck, hint, easy, play, fill, broom, mix, rescue, solve, solvable, moves, fronts, bedFor, where, clone, pickBedSort, R };
+  return { stats, setRandom, deal, route, legal, stuck, hint, play, fill, broom, mix, rescue, solve, solvable, moves, fronts, bedFor, where, clone, pickBedSort, R };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;

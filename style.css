@@ -167,10 +167,6 @@ body[data-screen="menu"] .boost, body[data-screen="end"] .boost, body[data-scree
   box-shadow: 0 0 1.4vmin rgba(255,210,63,.8), inset 0 -.5vmin 0 rgba(160,80,0,.3); }
 .levels.small .ball { width: 15vmin; height: 15vmin; }
 .levels.small .dots i { width: 3vmin; height: 3vmin; }
-.easy { position: absolute; right: 3vmin; bottom: 3vmin; }
-.easy.on { background: radial-gradient(circle at 35% 28%, #fff 0 30%, #eaffe4 60%, #b9eeaa);
-  box-shadow: inset 0 -.6vmin 1vmin rgba(80,170,60,.3), 0 .7vmin 0 #6fc25c, 0 0 0 .9vmin rgba(106,211,90,.45), 0 1.2vmin 2.2vmin rgba(50,25,95,.35); }
-.easy.armed { box-shadow: inset 0 -.6vmin 1vmin rgba(130,100,210,.25), 0 .7vmin 0 #9d88d8, 0 0 0 .9vmin rgba(255,210,63,.6), 0 1.2vmin 2.2vmin rgba(50,25,95,.35); }
 #again { width: 26vmin; height: 26vmin; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #ffd0e2, #ff8fb5 45%, #f0609a);
   box-shadow: inset 0 -1.4vmin 2vmin rgba(160,30,90,.3), inset 0 1vmin 1.4vmin rgba(255,255,255,.6), 0 1.2vmin 0 #c94d82, 0 0 0 1.4vmin rgba(255,255,255,.25), 0 2.5vmin 4vmin rgba(50,20,80,.4); }
 #again svg, #retry svg { width: 60%; height: 60%; }

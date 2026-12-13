@@ -35,11 +35,7 @@ function sound(n) {
   if (n === 'miaou' || n === 'pop' || n === 'hop') h.rate(0.9 + Math.random() * 0.25, id);
 }
 
-/* ---------- mode facile (bouton 🐣 de l'accueil, 2 tapes, retenu sur la tablette) ---------- */
-const Mode = {
-  easy: (() => { try { return localStorage.getItem('thea-bulles-facile') === '1'; } catch (e) { return false; } })(),
-  set(v) { this.easy = !!v; try { localStorage.setItem('thea-bulles-facile', v ? '1' : '0'); } catch (e) { /* privé */ } $('#easy').classList.toggle('on', this.easy); },
-};
+try { localStorage.removeItem('thea-bulles-facile'); } catch (e) { /* ancien mode facile, retiré */ }
 
 /* ---------- mise en page ---------- */
 // place de chaque chat dans une bulle (visuel seulement : la géométrie du tas, dans logic.js, ne change pas).
@@ -358,7 +354,6 @@ function tapCat(cat) {
   if (state.screen !== 'play' || state.over) return;
   const M = state.M, el = catView(cat), w = Logic.where(M, cat);
   if (!w || w.depth) return;
-  if (Mode.easy && w.bubble) { const mv = Logic.easy(M, w.bubble, cat); return mv ? act(mv.cat, mv.dest) : refuse(el); }
   const d = Logic.route(M, cat);
   d ? act(cat, d) : refuse(el);
 }
@@ -366,8 +361,7 @@ function tapBubble(id) {
   if (state.screen !== 'play' || state.over) return;
   const b = state.M.bubbles.find(x => x.id === id), a = state.bubbles.get(id); if (!b || !b.open) return;
   gsap.fromTo(a.querySelector('.skin'), { scale: .94 }, { scale: 1, duration: .3, ease: 'back.out(3)' });
-  if (!Mode.easy) return armHint();
-  const mv = Logic.easy(state.M, b); mv ? act(mv.cat, mv.dest) : refuse(a.querySelector('.skin'));
+  armHint();
 }
 // glisser : lâché sur le lit de sa sorte → il y va ; sur les coussins → mis de côté (si permis) ; sinon il revient
 function dropCat(cat, px, py) {
@@ -511,13 +505,6 @@ levelCards($('#menu .levels')); levelCards($('#end .levels'), true); levelCards(
 $('#b-fill').onclick = e => boost('fill', e.currentTarget);
 $('#b-broom').onclick = e => boost('broom', e.currentTarget);
 $('#b-mix').onclick = e => boost('mix', e.currentTarget);
-let easyArmed = null;
-$('#easy').onclick = e => {
-  const b = e.currentTarget, disarm = () => { if (easyArmed) easyArmed.kill(); easyArmed = null; b.classList.remove('armed'); };
-  if (easyArmed) { disarm(); Mode.set(!Mode.easy); gsap.fromTo(b, { scale: .8 }, { scale: 1, duration: .3, ease: 'back.out(3)' }); return; }
-  b.classList.add('armed'); easyArmed = gsap.delayedCall(2, disarm);
-};
-Mode.set(Mode.easy);
 
 addEventListener('resize', () => requestAnimationFrame(() => { if (state.screen === 'play') layout(); }));
 function route() { const n = new URLSearchParams(location.hash.slice(1)).get('n'); n && LEVELS[n] ? start(+n) : menu(); }
@@ -527,4 +514,4 @@ function placeBuild() { if (window.TheaKit && TheaKit.buildIn) TheaKit.buildIn(i
 if (window.TheaKit) { TheaKit.dock($('.side .kit')); placeBuild(); addEventListener('resize', placeBuild); }
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !/127\.0\.0\.1|localhost/.test(location.hostname)) navigator.serviceWorker.register('sw.js');
 route();
-window.__bulles = { state, Logic, start, menu, run, hint, boost, Mode };
+window.__bulles = { state, Logic, start, menu, run, hint, boost };

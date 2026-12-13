@@ -4,7 +4,7 @@ Un jeu de Théa (3 ans, tablette) : des chats flottent dans de grosses bulles ir
 
 ## Règles du jeu
 
-- **Accueil** : 3 grosses bulles avec ●, ●● ou ●●● dessous (liens directs `#n=1`, `#n=2`, `#n=3`). 🐣 en bas à droite = mode facile (parents, 2 tapes).
+- **Accueil** : 3 grosses bulles avec ●, ●● ou ●●● dessous (liens directs `#n=1`, `#n=2`, `#n=3`).
 - **En haut, les lits** (paniers ronds bleus capitonnés, 3 places, posés sur une étagère en bois) : 2 au niveau ●, 3 au niveau ●●, 4 au niveau ●●●. Sous chaque lit, une carte avec la tête du chat attendu et 3 pastilles qui s'allument en doré, une par chat rangé (pas de chiffre).
 - **5 coussins** d'attente, dans une réglette sombre translucide (une case arrondie chacun) : juste sous les lits en portrait, en colonne à droite du tas en paysage.
 - **Le tas de bulles** remplit le bas de l'écran : des bulles rondes (1, 2 ou 3 chats, donc de tailles variées) entassées « en grain de sable », sans colonnes, chacune posée sur le sol ou sur une ou deux bulles en dessous. Le tas est **bien plus haut que l'écran** : seules les bulles du bas (centre sous une ligne fixe, environ 2 rangées) sont **jouables** ; au-dessus, les bulles sont **voilées** (un voile laiteux : on voit qu'il y a des bulles, pas les chats), et le haut du tas se perd en fondu.
@@ -20,7 +20,6 @@ Un jeu de Théa (3 ans, tablette) : des chats flottent dans de grosses bulles ir
   - En jouant au hasard, on perd environ 1 partie sur 100 au niveau ●, et 1 sur 8 aux niveaux ●● et ●●●.
 - **Aide** : seulement sur demande, bouton main 👆 dans la barre (kit commun). Après 10 s sans rien faire, seul ce bouton bouge ; une tape dessus fait pulser **un bon coup** (le solveur cherche une fin de partie et montre son premier coup : en suivant l'aide, on gagne toujours) et l'étiquette de son lit, jusqu'au prochain geste. Partie bloquée : elle fait pulser les coups de pouce qui sauvent.
 - **Coups de pouce** (dans la barre, jamais sur le jeu ; **chacun une fois par partie**, puis il s'éteint) : 🪄 un lit se remplit tout seul (en allant chercher, s'il le faut, des chats dans la brume) ; 🧹 les chats des coussins retournent dans les places libres des bulles jouables (sinon dans une bulle neuve versée en haut du tas) ; 🔀 on mélange les chats des bulles **jouables** (ce qu'elle voit ; la brume ne change pas). Chacun choisit un résultat encore gagnable s'il en existe, sinon au moins un où l'on peut rejouer ; sinon le bouton gigote.
-- **Mode facile** 🐣 : chaque tape sur une bulle (ou sur un chat) envoie un chat utile.
 - **Fin** : confettis, puis un gros ▶️ (nouvelle partie, nouveau tirage) et les 3 niveaux.
 
 **Décor** : ciel du soir (mauve → rose pêche à l'horizon), nuages doux, montagnes lointaines floues, étoiles qui scintillent, léger vignettage. Bulles de savon irisées (bord arc-en-ciel fin, intérieur transparent, reflets, étincelle qui scintille par moments) ; bulles voilées en perle nacrée. Un chat tapé s'envole avec une lueur et une traînée de lumière, et s'écrase un peu en atterrissant.
