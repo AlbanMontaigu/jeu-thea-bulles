@@ -64,9 +64,11 @@ function catFit(n, m, j, sorte) {
 // grosse bulle + un peu de brume doivent tenir en hauteur. Au-dessus, le reste du tas (voilé) sort de l'écran.
 function layout() {
   const play = $('.play'), W = play.clientWidth, v = vm(), L = LEVELS[state.level], land = innerWidth > innerHeight;
-  const cu = land ? 13 * v : Math.max(12.4 * v, Math.min(14 * v, (W - 6 * 2 * v) / 5));
-  const WB = land ? W - cu - 5 * v : W;                     // paysage : les lits au-dessus du tas, pas des coussins
-  const bw = Math.min((land ? 23 : 25) * v, (WB - (L.beds + 1) * 3 * v) / L.beds);
+  let cu = land ? 13 * v : Math.max(12.4 * v, Math.min(14 * v, (W - 6 * 2 * v) / 5));
+  const bwOf = c => Math.min((land ? 23 : 25) * v, ((land ? W - c - 5 * v : W) - (L.beds + 1) * 3 * v) / L.beds);   // paysage : les lits au-dessus du tas, pas des coussins
+  // paysage : la colonne de coussins tient sous les lits même quand les barres système (zones sûres) prennent de la hauteur
+  if (land) cu = Math.min(cu, (play.clientHeight - (bwOf(cu) * .6 + 9 * v) - 9 * v) / SETTINGS.cushions);
+  const bw = bwOf(cu);
   play.style.setProperty('--bw', bw + 'px'); play.style.setProperty('--cu', cu + 'px');
   const fw = field.clientWidth, fh = field.clientHeight;
   const s = state.s = Math.min(17 * v, (fw - 2 * v) / PILE.w, (fh - 1.4 * v) / (PILE.open + PILE.d[3] / 2 + .9));
