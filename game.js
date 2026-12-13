@@ -510,8 +510,7 @@ addEventListener('resize', () => requestAnimationFrame(() => { if (state.screen 
 function route() { const n = new URLSearchParams(location.hash.slice(1)).get('n'); n && LEVELS[n] ? start(+n) : menu(); }
 addEventListener('hashchange', route);
 // numéro de build : dans la barre en portrait ; en paysage la barre est trop étroite → coin haut droit de la zone de jeu
-function placeBuild() { if (window.TheaKit && TheaKit.buildIn) TheaKit.buildIn(innerWidth > innerHeight ? $('#buildbox') : $('.side')); }
-if (window.TheaKit) { TheaKit.dock($('.side .kit')); placeBuild(); addEventListener('resize', placeBuild); }
+if (window.TheaKit) TheaKit.dock($('.side .kit'));   // date du build : le kit la met en haut à droite de l'écran
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !/127\.0\.0\.1|localhost/.test(location.hostname)) navigator.serviceWorker.register('sw.js');
 route();
 window.__bulles = { state, Logic, start, menu, run, hint, boost };

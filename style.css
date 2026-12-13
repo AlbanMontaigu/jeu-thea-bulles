@@ -23,7 +23,6 @@ button { font: inherit; border: 0; padding: 0; background: none; cursor: pointer
   gap: 2vmin; height: 13vmin; padding: 0 2vmin; background: linear-gradient(rgba(255,255,255,.32), rgba(255,255,255,.12));
   border-bottom: .3vmin solid rgba(255,255,255,.45); box-shadow: 0 .4vmin 1.6vmin rgba(50,25,95,.25); z-index: 5; --tk-size: 9.5vmin; }
 .side .kit, .side .boost { display: flex; align-items: center; gap: 1.8vmin; }
-.side .tk-build { position: absolute; right: 1vmin; bottom: .2vmin; margin: 0; }
 body[data-screen="menu"] .boost, body[data-screen="end"] .boost, body[data-screen="lose"] .boost { visibility: hidden; }
 /* coup de pouce épuisé : éteint ; coup de pouce qui sauverait une partie bloquée : pulse (transform seulement) */
 .round.spent { opacity: .38; filter: grayscale(.85); }
@@ -38,7 +37,6 @@ body[data-screen="menu"] .boost, body[data-screen="end"] .boost, body[data-scree
   background: radial-gradient(circle at 35% 28%, #fff 0 30%, #f3ecff 60%, #d9ccfa);
   box-shadow: inset 0 -.6vmin 1vmin rgba(130,100,210,.25), 0 .7vmin 0 #9d88d8, 0 1.2vmin 2.2vmin rgba(50,25,95,.35); }
 .side .tk-btn.tk-docked:not(.tk-help) { width: var(--tk-size); height: var(--tk-size); }
-.side .tk-build { color: rgba(255,255,255,.6); }
 @media (orientation: landscape) {
   body { flex-direction: row; }
   .side { flex-direction: column; justify-content: space-between; width: 14vmin; height: 100%; padding: 2vmin 0 3.5vmin;
@@ -90,9 +88,6 @@ body[data-screen="menu"] .boost, body[data-screen="end"] .boost, body[data-scree
   --fade: 12vmin;
   -webkit-mask-image: linear-gradient(transparent, rgba(0,0,0,.08) calc(var(--fade) * .3), rgba(0,0,0,.4) calc(var(--fade) * .6), rgba(0,0,0,.8) calc(var(--fade) * .85), #000 var(--fade));
           mask-image: linear-gradient(transparent, rgba(0,0,0,.08) calc(var(--fade) * .3), rgba(0,0,0,.4) calc(var(--fade) * .6), rgba(0,0,0,.8) calc(var(--fade) * .85), #000 var(--fade)); }
-/* numéro de build en paysage : coin haut droit de la zone de jeu (la barre est trop étroite) */
-.buildbox { position: absolute; top: .5vmin; right: 1.2vmin; z-index: 6; pointer-events: none; }
-.buildbox .tk-build { margin: 0; color: rgba(255,255,255,.65); }
 .anchor { position: absolute; width: 0; height: 0; }
 .anchor.veil { pointer-events: none; }
 /* bulle voilée : une perle laiteuse et nacrée (.fog, que GSAP dissipe au dévoilement) cache les chats */
@@ -193,3 +188,6 @@ body[data-screen="menu"] .beds, body[data-screen="menu"] .cushions { visibility:
   .cushions { grid-column: 2; grid-row: 2; flex-direction: column; justify-content: center; align-items: center;
     height: auto; width: calc(var(--cu, 13vmin) + 3vmin); gap: 1.4vmin; padding: 1.2vmin 0; margin: 0 1.5vmin 0 .5vmin; }
 }
+
+/* date du build (kit) tout en haut à droite de l'écran : en portrait (barre en haut), les boutons commencent sous elle */
+@media (orientation: portrait) { .side { height: calc(13vmin + max(9px, 1.4vmin)); padding-top: calc(.5vmin + max(9px, 1.4vmin)); } }
