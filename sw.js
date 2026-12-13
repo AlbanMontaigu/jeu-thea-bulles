@@ -1,6 +1,6 @@
 /* Mode hors ligne : garde tous les fichiers du jeu en cache.
    VERSION suit le numéro de build : écrite par jeux-thea/tools/build.py, jamais à la main. */
-const VERSION = 'bulles-20261213-2257-9a78d2';
+const VERSION = 'bulles-20261214-0024-dcbe07';
 const FILES = [
   './', './index.html', './style.css', './content.js', './art.js', './logic.js', './game.js', './thea-kit.js',
   './vendor/gsap.min.js', './vendor/Draggable.min.js', './vendor/InertiaPlugin.min.js', './vendor/MotionPathPlugin.min.js', './vendor/Flip.min.js',
@@ -11,7 +11,7 @@ const FILES = [
   './art/chats/magicien.webp', './art/chats/mouton.webp', './art/chats/noel.webp', './art/chats/ourson.webp', './art/chats/papillon.webp', './art/chats/pasteque.webp',
   './art/chats/pingouin.webp', './art/chats/pirate.webp', './art/chats/pompier.webp', './art/chats/princesse.webp', './art/chats/sirene.webp', './art/chats/tournesol.webp',
   './sounds/miaou1.wav', './sounds/miaou2.wav', './sounds/miaou3.wav', './sounds/pop.wav', './sounds/hop.wav', './sounds/ronron.wav', './sounds/fete.wav',
-  './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
+  './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', e => {
@@ -19,8 +19,9 @@ self.addEventListener('install', e => {
 });
 
 self.addEventListener('activate', e => {
+  // seulement les caches de CE jeu (« <jeu>-<build> ») : tous les jeux partagent l'origine thea.montaigu.org (14/12/2026)
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k !== VERSION && k.split('-')[0] === VERSION.split('-')[0]).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
