@@ -195,4 +195,4 @@ body[data-screen="menu"] .beds, body[data-screen="menu"] .cushions { visibility:
 }
 
 /* date du build (kit) tout en haut à droite de l'écran : en portrait (barre en haut), les boutons commencent sous elle */
-@media (orientation: portrait) { .side { height: calc(13vmin + max(9px, 1.4vmin) + var(--sat, 0px)); padding-top: calc(.5vmin + max(9px, 1.4vmin) + var(--sat, 0px)); } }
+@media (orientation: portrait) { .side { height: calc(14.9vmin + max(9px, 1.4vmin) + var(--sat, 0px)); padding-top: calc(2.4vmin + max(9px, 1.4vmin) + var(--sat, 0px)); } }
